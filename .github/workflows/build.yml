@@ -53,6 +53,11 @@ jobs:
           "$SDKMGR" "platforms;android-36" "build-tools;36.0.0" \
             "ndk;27.1.12297006" "cmake;3.22.1"
 
+      - name: Install ImageMagick
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq imagemagick
+
       # TMessagesProj/build.gradle reads PUREGRAM_API_ID and PUREGRAM_API_HASH
       # from telegram/telegram-android/local.properties, and from nowhere else.
       - name: Write the API credentials into local.properties

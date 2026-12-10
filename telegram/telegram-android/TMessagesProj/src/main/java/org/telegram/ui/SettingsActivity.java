@@ -150,8 +150,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     // Puregram: our own settings entry. Numbered far from Telegram's own
     // ids so an upstream merge cannot silently collide with it.
     private static final int PUREGRAM_RULES_ID = 9001;
-    // GPL §3 — the source has to be reachable from the app itself, not only the site.
+    // GPL 搂3 鈥� the source has to be reachable from the app itself, not only the site.
     private static final int PUREGRAM_SOURCE_ID = 9002;
+    // Parental control: the lock, its password, the wait and the word list.
+    private static final int PUREGRAM_CONTROL_ID = 9003;
+    // The passbox: a box of passwords kept out of his own reach for a while.
+    private static final int PUREGRAM_PASSBOX_ID = 9004;
 
 
     private static final int ANIMATOR_ID_SEARCH_PAGE_VISIBLE = 0;
@@ -540,7 +544,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
         final String username = UserObject.getPublicUsername(user);
         if (username != null) {
-            sb.append(" • @").append(username);
+            sb.append(" 鈥� @").append(username);
         }
         subtitleView.setText(sb);
 
@@ -690,13 +694,26 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         items.add(SettingCell.Factory.of(1, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.settings_account, getString(R.string.SettingsAccount), getString(R.string.SettingsAccountInfo)));
         items.add(SettingCell.Factory.of(2, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.settings_chat, getString(R.string.SettingsChat), getString(R.string.SettingsChatInfo)));
-        // Puregram: the user's own allow / block lists (POLICY_SPEC §7). Sits next
+        // Puregram: the user's own allow / block lists (POLICY_SPEC 搂7). Sits next
         // to Privacy because that is what people come here looking for.
         items.add(SettingCell.Factory.of(PUREGRAM_RULES_ID,
                 IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom,
                 R.drawable.settings_policy,
                 PuregramRules.str(R.string.PuregramRules),
                 PuregramRules.str(R.string.PuregramRulesInfo)));
+        // Puregram: parental control. Its own entry, because it is the screen a
+        // person hides from himself, and it is where the lock is switched on.
+        items.add(SettingCell.Factory.of(PUREGRAM_CONTROL_ID,
+                IconBackgroundColors.RED.top, IconBackgroundColors.RED.bottom,
+                R.drawable.settings_policy,
+                PuregramRules.str(R.string.PuregramControl),
+                PuregramRules.str(R.string.PuregramControlInfo)));
+        // Puregram: the passbox. Separate entry again, and separate storage.
+        items.add(SettingCell.Factory.of(PUREGRAM_PASSBOX_ID,
+                IconBackgroundColors.BLUE_DEEP.top, IconBackgroundColors.BLUE_DEEP.bottom,
+                R.drawable.outline_header_lock_24,
+                PuregramRules.str(R.string.PuregramPassbox),
+                PuregramRules.str(R.string.PuregramPassboxInfo)));
         items.add(SettingCell.Factory.of(3, IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom, R.drawable.settings_privacy, getString(R.string.SettingsPrivacySecurity), getString(R.string.SettingsPrivacySecurityInfo)));
         items.add(SettingCell.Factory.of(5, IconBackgroundColors.RED.top, IconBackgroundColors.RED.bottom, R.drawable.settings_sounds, getString(R.string.SettingsNotifications), getString(R.string.SettingsNotificationsInfo)));
         items.add(SettingCell.Factory.of(6, IconBackgroundColors.BLUE_DEEP.top, IconBackgroundColors.BLUE_DEEP.bottom, R.drawable.settings_data, getString(R.string.SettingsData), getString(R.string.SettingsDataInfo)));
@@ -706,7 +723,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         items.add(SettingCell.Factory.of(10, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.settings_language, getString(R.string.SettingsLanguage), LocaleController.getCurrentLanguageName()));
         // Puregram: the GPL offer of source. Last in the list because it is a
         // legal obligation rather than a setting, but inside the app because
-        // that is what the licence asks for — whoever has the binary can reach
+        // that is what the licence asks for 鈥� whoever has the binary can reach
         // the source it was built from.
         items.add(SettingCell.Factory.of(PUREGRAM_SOURCE_ID,
                 IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom,
@@ -760,7 +777,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         // Puregram: supervision is managed entirely from the web panel
         // (https://puregram.app/app/). The app itself carries no supervision
-        // screens — a link request arrives as a notification, nothing else.
+        // screens 鈥� a link request arrives as a notification, nothing else.
 
         if (BuildVars.LOGS_ENABLED || BuildVars.DEBUG_PRIVATE_VERSION) {
             items.add(UItem.asShadow(null));
@@ -815,6 +832,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         switch (item.id) {
             case PUREGRAM_RULES_ID:
                 presentFragment(new PuregramRulesActivity());
+                break;
+            case PUREGRAM_CONTROL_ID:
+                presentFragment(new PuregramControlActivity());
+                break;
+            case PUREGRAM_PASSBOX_ID:
+                presentFragment(new PuregramPassboxActivity());
                 break;
             case PUREGRAM_SOURCE_ID:
                 Browser.openUrl(getContext(), PuregramRules.str(R.string.PuregramSourceUrl));

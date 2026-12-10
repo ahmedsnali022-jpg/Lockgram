@@ -180,12 +180,33 @@ public class PuregramRulesActivity extends BaseFragment {
                 .setMessage(PuregramRules.str(R.string.PuregramAddManuallyInfo))
                 .setView(layout)
                 .setPositiveButton(PuregramRules.str(R.string.PuregramAddAllowAll),
-                        (d, w) -> applyPasted(field.getText().toString(), PuregramRules.RULE_ALLOW))
+                        (d, w) -> confirmPastedAllow(field.getText().toString()))
                 .setNeutralButton(PuregramRules.str(R.string.PuregramAddBlockAll),
                         (d, w) -> confirmPastedBlock(field.getText().toString()))
                 .setNegativeButton(PuregramRules.str(R.string.PuregramCancel),
                         (d, w) -> d.dismiss());
         showDialog(builder.create());
+    }
+
+    /** Allowing a whole list starts a wait per chat, so the delay is spelled out. */
+    private void confirmPastedAllow(String text) {
+        final int count = PuregramRules.countTargets(text);
+        if (count == 0) {
+            showToast(PuregramRules.str(R.string.PuregramAddNothing));
+            return;
+        }
+        if (getParentActivity() == null) {
+            return;
+        }
+        showDialog(new AlertDialog.Builder(getParentActivity())
+                .setTitle(PuregramRules.str(R.string.PuregramAddAllowAll))
+                .setMessage(LocaleController.formatString(R.string.PuregramAddAllowConfirm,
+                        count, PuregramRules.formatWait(PuregramLock.waitMs())))
+                .setPositiveButton(PuregramRules.str(R.string.PuregramAddAllowAll),
+                        (d, w) -> applyPasted(text, PuregramRules.RULE_ALLOW))
+                .setNegativeButton(PuregramRules.str(R.string.PuregramCancel),
+                        (d, w) -> d.dismiss())
+                .create());
     }
 
     /** Blocking a whole list is still irreversible, so it is still confirmed. */
@@ -213,10 +234,13 @@ public class PuregramRulesActivity extends BaseFragment {
             showToast(PuregramRules.str(R.string.PuregramAddNothing));
             return;
         }
+        final boolean allowing = PuregramRules.RULE_ALLOW.equals(rule);
         showToast(PuregramRules.str(R.string.PuregramAddWorking));
         PuregramRules.getInstance().addByText(currentAccount, text, rule, (added, failed) -> {
             refresh();
-            showToast(LocaleController.formatString(R.string.PuregramAddResult, added, failed));
+            showToast(LocaleController.formatString(
+                    allowing ? R.string.PuregramAddStarted : R.string.PuregramAddResult,
+                    added, failed));
         });
     }
 

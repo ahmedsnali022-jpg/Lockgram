@@ -1,0 +1,138 @@
+# Puregram (private build) — builds the APK on GitHub's servers, no PC needed.
+#
+# Put this file at: .github/workflows/build.yml
+#
+# It takes the Telegram api_id/api_hash from two repository secrets, makes a
+# signing key inside the job (the repository ships none), builds the sideload
+# APK with the in-app updater removed, and attaches it to a Release so the
+# download is an .apk and not a .zip.
+#
+# Run it from the Actions tab: "Build private Puregram APK" -> Run workflow.
+
+name: Build private Puregram APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost \
+            /usr/local/lib/android/sdk/system-images \
+            /usr/local/lib/android/sdk/ndk \
+            /usr/local/lib/android/sdk/emulator 2>/dev/null || true
+          df -h /
+
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install the Android SDK packages the build asks for
+        run: |
+          set -e
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "Android SDK: $SDK"
+          SDKMGR="$(command -v sdkmanager || echo "$SDK/cmdline-tools/latest/bin/sdkmanager")"
+          yes | "$SDKMGR" --licenses > /dev/null || true
+          "$SDKMGR" "platforms;android-36" "build-tools;36.0.0" \
+            "ndk;27.1.12297006" "cmake;3.22.1"
+
+      # TMessagesProj/build.gradle reads PUREGRAM_API_ID and PUREGRAM_API_HASH
+      # from telegram/telegram-android/local.properties, and from nowhere else.
+      - name: Write the API credentials into local.properties
+        working-directory: telegram/telegram-android
+        env:
+          API_ID: ${{ secrets.PUREGRAM_API_ID }}
+          API_HASH: ${{ secrets.PUREGRAM_API_HASH }}
+        run: |
+          set -e
+          API_ID="$(printf '%s' "$API_ID" | tr -dc '0-9')"
+          API_HASH="$(printf '%s' "$API_HASH" | tr -d '[:space:]')"
+          if [ -z "$API_ID" ] || [ -z "$API_HASH" ]; then
+            echo "::error::PUREGRAM_API_ID and PUREGRAM_API_HASH must be set in Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          printf 'sdk.dir=%s\nPUREGRAM_API_ID=%s\nPUREGRAM_API_HASH=%s\n' \
+            "$SDK" "$API_ID" "$API_HASH" > local.properties
+          echo "api_id: ${#API_ID} digits, api_hash: ${#API_HASH} characters"
+
+      # TMessagesProj_AppStandalone/build.gradle signs with
+      # ../TMessagesProj/config/release.keystore, alias androidkey, and the
+      # passwords already in gradle.properties ("android"). No key is committed,
+      # so the job makes one here. A new key every run means a rebuild cannot be
+      # installed over an older install — uninstall first.
+      - name: Generate a signing key
+        working-directory: telegram/telegram-android
+        run: |
+          keytool -genkeypair \
+            -keystore TMessagesProj/config/release.keystore \
+            -storetype PKCS12 \
+            -alias androidkey \
+            -storepass android \
+            -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Puregram private build, O=private, C=EG"
+
+      # -PpuregramPlay drops the self-update path (REQUEST_INSTALL_PACKAGES and
+      # the update receiver), which is what a sideloaded private build wants:
+      # nothing will ever offer to update over the seal.
+      - name: Build the APK
+        working-directory: telegram/telegram-android
+        run: |
+          ./gradlew :TMessagesProj_AppStandalone:assembleAfatStandalone \
+            -PpuregramPlay --console=plain --stacktrace --no-daemon
+
+      - name: Check the API credentials reached the build
+        run: |
+          if grep -rq "PUREGRAM_API_ID = 0;" telegram/telegram-android/TMessagesProj/build/generated 2>/dev/null; then
+            echo "::error::The build got api_id 0, so it could never connect to Telegram."
+            exit 1
+          fi
+
+      - name: Show the APK
+        run: |
+          APK=telegram/telegram-android/TMessagesProj_AppStandalone/build/outputs/apk/afat/standalone/app.apk
+          ls -l "$APK"
+          sha256sum "$APK"
+
+      - name: Keep the APK as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: puregram-private-apk
+          path: telegram/telegram-android/TMessagesProj_AppStandalone/build/outputs/apk/afat/standalone/app.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      # An artifact always downloads as a .zip, which is awkward on a phone.
+      # A release asset downloads as the .apk itself, so the phone can install
+      # it straight from the download. If the token lacks write permission this
+      # step fails without failing the build; the artifact above still works.
+      - name: Attach the APK to a release
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APK=telegram/telegram-android/TMessagesProj_AppStandalone/build/outputs/apk/afat/standalone/app.apk
+          TAG="private-$(date -u +%Y%m%d-%H%M)"
+          cp "$APK" /tmp/Puregram-private.apk
+          gh release create "$TAG" /tmp/Puregram-private.apk \
+            --title "Puregram private $TAG" \
+            --notes "Private build: Allow is sealed behind a passphrase nobody knows." \
+            --repo "$GITHUB_REPOSITORY"

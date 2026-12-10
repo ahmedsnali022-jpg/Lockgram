@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="AppName">Puregram</string>
-    <string name="AppNameBeta">Puregram Beta</string>
+    <string name="AppName">Lockgram</string>
+    <string name="AppNameBeta">Lockgram Beta</string>
     <string name="LanguageName">English</string>
     <string name="English">English</string>
     <string name="LanguageNameInEnglish">English</string>
@@ -4159,7 +4159,7 @@
     <string name="ViewMessageStatistic">Message Statistic</string>
     <string name="ViewMessage">Open Message</string>
     <!--Intro view-->
-    <string name="Page1Title">Puregram</string>
+    <string name="Page1Title">Lockgram</string>
     <string name="Page2Title">Fast</string>
     <string name="Page3Title">Free</string>
     <string name="Page4Title">Secure</string>
@@ -10840,7 +10840,7 @@
     <string name="PuregramLinkSupervisorError">Something went wrong. Please try again.</string>
     <string name="PuregramSuperviseAccounts">Supervise accounts</string>
     <!-- Puregram v2: device-based supervision -->
-    <string name="PuregramSectionHeader">Puregram</string>
+    <string name="PuregramSectionHeader">Lockgram</string>
     <string name="PuregramLinkUser">Link a user</string>
     <string name="PuregramLinkUserInfo">Link someone\'s account to supervise their chats.</string>
     <string name="PuregramLinkUserByQr">Scan QR code</string>

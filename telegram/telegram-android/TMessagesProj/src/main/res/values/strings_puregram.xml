@@ -21,7 +21,7 @@
     <string name="PuregramGateExplain">Channels, bots and groups stay closed until you allow them. Blocking is permanent.</string>
     <string name="PuregramBlockedTitle">Permanently blocked</string>
     <string name="PuregramBlockedExplain">You blocked this chat permanently. A block cannot be undone.</string>
-    <string name="PuregramUnavailableShort">This chat is not available in Puregram</string>
+    <string name="PuregramUnavailableShort">This chat is not available in Lockgram</string>
 
     <string name="PuregramBlockConfirmTitle">Block forever</string>
     <string name="PuregramBlockConfirmBody">“%1$s” will be blocked forever.\n\nThis cannot be undone later, on this device or any other.</string>

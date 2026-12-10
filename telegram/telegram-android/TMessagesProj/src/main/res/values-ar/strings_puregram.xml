@@ -16,7 +16,7 @@
     <string name="PuregramGateExplain">القنوات والبوتات والمجموعات مغلقة حتى تسمح بها. والحجب دائم لا رجعة فيه.</string>
     <string name="PuregramBlockedTitle">محجوبة نهائياً</string>
     <string name="PuregramBlockedExplain">حجبتَ هذه المحادثة نهائياً. لا يمكن التراجع عن الحجب.</string>
-    <string name="PuregramUnavailableShort">هذه المحادثة غير متاحة في Puregram</string>
+    <string name="PuregramUnavailableShort">هذه المحادثة غير متاحة في Lockgram</string>
 
     <string name="PuregramBlockConfirmTitle">حجب دائم</string>
     <string name="PuregramBlockConfirmBody">سيُحجب «%1$s» نهائياً.\n\nلا يمكن التراجع عن هذا لاحقاً، لا من هذا الجهاز ولا من غيره.</string>

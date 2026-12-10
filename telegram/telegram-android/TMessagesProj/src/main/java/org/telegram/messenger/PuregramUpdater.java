@@ -54,9 +54,9 @@ public final class PuregramUpdater {
 
     // Arabic UI strings. The Android build forces UTF-8 source encoding
     // (build.gradle: options.encoding = "UTF-8"), so raw literals are safe.
-    private static final String TITLE = "تحديث Puregram";
+    private static final String TITLE = "تحديث Lockgram";
     private static final String BODY =
-            "إصدار جديد من Puregram متاح. حمّله وثبّته الآن للحصول على آخر التحسينات.";
+            "إصدار جديد من Lockgram متاح. حمّله وثبّته الآن للحصول على آخر التحسينات.";
     private static final String UPDATE_NOW = "تحديث الآن";
     private static final String LATER = "لاحقًا";
     private static final String DOWNLOADING = "جارٍ تحميل التحديث…";
@@ -151,8 +151,8 @@ public final class PuregramUpdater {
         }
         try {
             NotificationChannel channel = new NotificationChannel(
-                    CHANNEL_ID, "تحديثات Puregram", NotificationManager.IMPORTANCE_DEFAULT);
-            channel.setDescription("إشعار عند توفّر إصدار جديد من Puregram");
+                    CHANNEL_ID, "تحديثات Lockgram", NotificationManager.IMPORTANCE_DEFAULT);
+            channel.setDescription("إشعار عند توفّر إصدار جديد من Lockgram");
             nm.createNotificationChannel(channel);
         } catch (Throwable ignored) {
         }

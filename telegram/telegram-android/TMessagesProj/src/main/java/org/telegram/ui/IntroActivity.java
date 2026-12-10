@@ -802,17 +802,27 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             loadTexture(R.drawable.intro_powerful_star, 18);
             loadTexture(R.drawable.intro_private_door, 19);
             loadTexture(R.drawable.intro_private_screw, 20);
-            loadTexture(R.drawable.intro_tg_plane, 21);
+            // Puregram: no monogram is drawn over the disc any more — the disc is the
+            // app's own icon (below), so the old "P" plane texture stays empty.
+            loadTexture(v -> Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888), 21);
             loadTexture(v -> {
                 int size = dp(ICON_HEIGHT_DP);
                 Bitmap bm = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
                 Canvas c = new Canvas(bm);
-                Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                // Puregram: the brand disc the monogram sits on. The gold ring that
-                // used to trace it belonged to the old paper-plane mark and is gone
-                // with it — see LEGAL-COMPLIANCE.md.
-                paint.setColor(0xFF2E9E4F);
-                c.drawCircle(size / 2f, size / 2f, size / 2f, paint);
+                // Puregram: the intro mark is the app's own launcher icon, so whatever
+                // artwork the build put in branding/icon.png is what shows on the first
+                // slide. The circular mask below crops it to a disc.
+                try {
+                    Drawable icon = ApplicationLoader.applicationContext
+                            .getPackageManager()
+                            .getApplicationIcon(ApplicationLoader.applicationContext.getPackageName());
+                    icon.setBounds(0, 0, size, size);
+                    icon.draw(c);
+                } catch (Throwable t) {
+                    Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    paint.setColor(ThemeColors.TELEGRAM_COLOR);
+                    c.drawCircle(size / 2f, size / 2f, size / 2f, paint);
+                }
                 return bm;
             }, 22);
             loadTexture(telegramMaskProvider, 23);

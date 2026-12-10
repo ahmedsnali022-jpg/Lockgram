@@ -1296,28 +1296,62 @@ public final class PuregramRules {
             body.append("\n\n").append(LocaleController.formatString(
                     R.string.PuregramWaitRemaining, formatWait(waiting)));
         }
+        // What the helper last said about this chat, so a refusal is not silent.
+        final PuregramHelp.Outcome answered = PuregramHelp.getInstance().outcomeFor(dialogId);
+        if (answered != null && !answered.approved) {
+            body.append("\n\n").append(LocaleController.formatString(
+                    R.string.PuregramHelpRejectedLine,
+                    android.text.format.DateFormat.getMediumDateFormat(activity)
+                            .format(new java.util.Date(answered.at))));
+        }
         final AlertDialog.Builder builder = new AlertDialog.Builder(activity)
                 .setTitle(str(R.string.PuregramNotAvailable))
-                .setMessage(body.toString())
-                .setPositiveButton(str(R.string.PuregramAllow), (d, w) -> {
+                .setMessage(body.toString());
+        if (!PuregramHelp.isConfigured()) {
+            // No helper number: the dialog is exactly the one it always was.
+            builder.setPositiveButton(str(R.string.PuregramAllow), (d, w) -> {
+                        d.dismiss();
+                        onAllowTapped(account, dialogId);
+                    })
+                    .setNeutralButton(str(R.string.PuregramBlockForever), (d, w) -> {
+                        d.dismiss();
+                        confirmBlock(account, dialogId, null);
+                    });
+            if (waiting > 0) {
+                builder.setNegativeButton(str(R.string.PuregramWaitCancel), (d, w) -> {
                     d.dismiss();
-                    onAllowTapped(account, dialogId);
-                })
-                .setNeutralButton(str(R.string.PuregramBlockForever), (d, w) -> {
-                    d.dismiss();
-                    confirmBlock(account, dialogId, null);
+                    if (cancelAllowRequest(account, dialogId)) {
+                        toast(str(R.string.PuregramWaitCancelled));
+                    }
                 });
-        if (waiting > 0) {
-            builder.setNegativeButton(str(R.string.PuregramWaitCancel), (d, w) -> {
-                d.dismiss();
+            } else {
+                builder.setNegativeButton(str(R.string.PuregramClose), (d, w) -> d.dismiss());
+            }
+            builder.show();
+            return;
+        }
+        // With a helper set, the fourth choice no longer fits on three buttons,
+        // so the same three answers plus Ask for help are shown as a list.
+        final ArrayList<CharSequence> items = new ArrayList<>();
+        items.add(str(R.string.PuregramAllow));
+        items.add(str(R.string.PuregramHelpAsk));
+        items.add(str(R.string.PuregramBlockForever));
+        items.add(waiting > 0 ? str(R.string.PuregramWaitCancel) : str(R.string.PuregramClose));
+        builder.setItems(items.toArray(new CharSequence[0]), (d, which) -> {
+            d.dismiss();
+            if (which == 0) {
+                onAllowTapped(account, dialogId);
+            } else if (which == 1) {
+                PuregramHelp.getInstance().ask(account, dialogId,
+                        TextUtils.isEmpty(title) ? identity : title);
+            } else if (which == 2) {
+                confirmBlock(account, dialogId, null);
+            } else if (waiting > 0) {
                 if (cancelAllowRequest(account, dialogId)) {
                     toast(str(R.string.PuregramWaitCancelled));
                 }
-            });
-        } else {
-            builder.setNegativeButton(str(R.string.PuregramClose), (d, w) -> d.dismiss());
-        }
-        builder.show();
+            }
+        }).show();
     }
 
     /**

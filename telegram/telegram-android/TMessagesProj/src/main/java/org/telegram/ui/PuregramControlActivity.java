@@ -12,6 +12,7 @@ import android.widget.ScrollView;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.PuregramHelp;
 import org.telegram.messenger.PuregramLock;
 import org.telegram.messenger.PuregramRules;
 import org.telegram.messenger.PuregramWords;
@@ -51,6 +52,8 @@ public class PuregramControlActivity extends BaseFragment {
     private TextSettingsCell wordsCell;
     private TextCheckCell adultCell;
     private TextSettingsCell chatsCell;
+    private TextSettingsCell helperCell;
+    private TextSettingsCell helperStatus;
     private TextCheckCell timerModeCell;
     private TextSettingsCell timerModeStatus;
     private TextCheckCell childModeCell;
@@ -255,6 +258,29 @@ public class PuregramControlActivity extends BaseFragment {
         chatsInfo.setText(PuregramRules.str(R.string.PuregramChatsInfo));
         add(chatsInfo);
 
+        final HeaderCell helpHeader = new HeaderCell(getParentActivity());
+        helpHeader.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+        helpHeader.setText(PuregramRules.str(R.string.PuregramHelpHeader));
+        add(helpHeader);
+
+        helperCell = new TextSettingsCell(getParentActivity());
+        helperCell.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+        helperCell.setTextAndValue(PuregramRules.str(R.string.PuregramHelpRow), helperLabel(), true);
+        helperCell.setOnClickListener(v -> onHelperClicked());
+        add(helperCell);
+
+        helperStatus = new TextSettingsCell(getParentActivity());
+        helperStatus.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+        helperStatus.setOnClickListener(v -> {
+            PuregramHelp.getInstance().cancelChange();
+            refresh();
+        });
+        add(helperStatus);
+
+        final TextInfoPrivacyCell helpInfo = new TextInfoPrivacyCell(getParentActivity());
+        helpInfo.setText(PuregramRules.str(R.string.PuregramHelpInfo));
+        add(helpInfo);
+
         final ScrollView scroll = new ScrollView(getParentActivity());
         scroll.addView(content, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -294,7 +320,8 @@ public class PuregramControlActivity extends BaseFragment {
         final long timerLeft = updateModeStatus(timerModeCell, timerModeStatus,
                 PuregramLock.isTimerMode(), PuregramLock.hasTimerOnRequest(), PuregramLock.timerOnRemainingMs(),
                 true);
-        final long next = Math.min(timerLeft, Math.min(safeLeft, childLeft));
+        final long helperLeft = updateHelperStatus();
+        final long next = Math.min(helperLeft, Math.min(timerLeft, Math.min(safeLeft, childLeft)));
         if (next != Long.MAX_VALUE && !isPaused()) {
             AndroidUtilities.runOnUIThread(refreshSafeModeStatus, Math.min(60_000L, next));
         }
@@ -351,6 +378,122 @@ public class PuregramControlActivity extends BaseFragment {
                             : PuregramRules.formatWait(left), true);
         }
         return pending && left > 0 ? left : Long.MAX_VALUE;
+    }
+
+    /** The helper number and, when a change is waiting, its own countdown line. */
+    private long updateHelperStatus() {
+        if (helperCell != null) {
+            helperCell.setTextAndValue(PuregramRules.str(R.string.PuregramHelpRow), helperLabel(), true);
+        }
+        if (helperStatus == null) {
+            return Long.MAX_VALUE;
+        }
+        final boolean pending = PuregramHelp.getInstance().hasChangeRequest();
+        helperStatus.setVisibility(pending ? View.VISIBLE : View.GONE);
+        if (!pending) {
+            return Long.MAX_VALUE;
+        }
+        final long left = PuregramHelp.getInstance().changeRemainingMs();
+        helperStatus.setTextAndValue(PuregramRules.str(R.string.PuregramHelpChangeCancel),
+                left == 0 ? PuregramRules.str(R.string.PuregramHelpChangeReady)
+                        : LocaleController.formatString(R.string.PuregramHelpChangeWait,
+                        PuregramRules.formatWait(left)),
+                true);
+        return left > 0 ? left : Long.MAX_VALUE;
+    }
+
+    private String helperLabel() {
+        final String phone = PuregramHelp.phone();
+        return TextUtils.isEmpty(phone)
+                ? PuregramRules.str(R.string.PuregramHelpNotSet) : phone;
+    }
+
+    // ── Ask for help: the number ────────────────────────────────────────────
+
+    /**
+     * The number decides who can open chats, so it sits behind the same door as
+     * the other protected settings: the password, and the wait before it moves.
+     */
+    private void onHelperClicked() {
+        if (getParentActivity() == null) {
+            return;
+        }
+        final android.app.Activity activity = getParentActivity();
+        if (PuregramLock.isEnabled() && PuregramLock.hasPassword()) {
+            PuregramLock.promptPassword(activity, accepted -> {
+                if (accepted) {
+                    editHelperNumber();
+                }
+            });
+        } else {
+            editHelperNumber();
+        }
+    }
+
+    private void editHelperNumber() {
+        final android.app.Activity activity = getParentActivity();
+        if (activity == null) {
+            return;
+        }
+        final String current = PuregramHelp.phone();
+        final String pending = PuregramHelp.getInstance().pendingPhone();
+        final EditText field = new EditText(activity);
+        field.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+        field.setHintTextColor(Theme.getColor(Theme.key_dialogTextHint));
+        field.setBackgroundDrawable(null);
+        field.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
+        field.setSingleLine(true);
+        field.setHint(PuregramRules.str(R.string.PuregramHelpPhoneHint));
+        field.setText(TextUtils.isEmpty(pending) || PuregramHelp.REMOVE.equals(pending) ? current : pending);
+        field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 16);
+
+        final AlertDialog.Builder builder = new AlertDialog.Builder(activity)
+                .setTitle(PuregramRules.str(R.string.PuregramHelpPhoneTitle))
+                .setMessage(PuregramRules.str(R.string.PuregramHelpPhoneInfo))
+                .setView(field)
+                .setPositiveButton(PuregramRules.str(R.string.PuregramControlPasswordSave), (d, w) -> {
+                    d.dismiss();
+                    saveHelperNumber(field.getText() == null ? "" : field.getText().toString());
+                })
+                .setNegativeButton(PuregramRules.str(R.string.PuregramCancel), (d, w) -> d.dismiss());
+        if (!TextUtils.isEmpty(current)) {
+            builder.setNeutralButton(PuregramRules.str(R.string.PuregramHelpRemove), (d, w) -> {
+                d.dismiss();
+                applyHelperNumber(PuregramHelp.REMOVE);
+            });
+        }
+        showDialog(builder.create());
+    }
+
+    private void saveHelperNumber(String raw) {
+        final String value = TextUtils.isEmpty(raw.trim())
+                ? PuregramHelp.REMOVE : PuregramHelp.normalizePhone(raw);
+        if (TextUtils.isEmpty(value)) {
+            toast(PuregramRules.str(R.string.PuregramHelpPhoneBad));
+            return;
+        }
+        applyHelperNumber(value);
+    }
+
+    /** The first number needs the password only; moving it also takes the wait. */
+    private void applyHelperNumber(String value) {
+        if (TextUtils.isEmpty(PuregramHelp.phone())) {
+            PuregramHelp.getInstance().setPhoneNow(value);
+            toast(PuregramRules.str(R.string.PuregramHelpChanged));
+            refresh();
+            return;
+        }
+        final int result = PuregramHelp.getInstance().requestChangeAfterPassword(value);
+        if (result == PuregramHelp.CHANGE_STARTED) {
+            toast(LocaleController.formatString(R.string.PuregramHelpChangeStarted,
+                    PuregramRules.formatWait(PuregramLock.waitMs())));
+        } else if (result == PuregramHelp.CHANGE_WAITING) {
+            toast(LocaleController.formatString(R.string.PuregramHelpChangeWait,
+                    PuregramRules.formatWait(PuregramHelp.getInstance().changeRemainingMs())));
+        } else if (result == PuregramHelp.CHANGE_DONE) {
+            toast(PuregramRules.str(R.string.PuregramHelpChanged));
+        }
+        refresh();
     }
 
     private String waitLabel() {

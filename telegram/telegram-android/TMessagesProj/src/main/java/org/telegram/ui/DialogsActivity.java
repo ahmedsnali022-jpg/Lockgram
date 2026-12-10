@@ -6883,6 +6883,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onResume() {
         super.onResume();
+        // A helper's answer that landed while the app was closed is read here.
+        org.telegram.messenger.PuregramHelp.getInstance().catchUp(currentAccount);
         if (org.telegram.messenger.PuregramLock.hidesNonContactInbox()) {
             getMessagesController().sortDialogs(null);
         }

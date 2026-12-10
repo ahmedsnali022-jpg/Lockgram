@@ -300,7 +300,7 @@ jobs:
           APK=telegram/telegram-android/TMessagesProj_AppStandalone/build/outputs/apk/afat/standalone/app.apk
           TAG="private-$(date -u +%Y%m%d-%H%M)"
           cp "$APK" /tmp/Lockgram-private.apk
-          gh release create "$TAG" /tmp/Puregram-private.apk \
+          gh release create "$TAG" /tmp/Lockgram-private.apk \
             --title "Lockgram private $TAG" \
             --notes "Private build: Allow is sealed behind a passphrase nobody knows." \
             --repo "$GITHUB_REPOSITORY"

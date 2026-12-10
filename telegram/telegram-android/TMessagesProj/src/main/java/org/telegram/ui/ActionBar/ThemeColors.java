@@ -11,8 +11,8 @@ import java.util.HashMap;
 
 public class ThemeColors {
 
-    public static final int TELEGRAM_COLOR = 0xFF2E9E4F;        // Puregram brand green (was 0xFF229AF0)
-    public static final int TELEGRAM_COLOR_TEXT = 0xFF1E7A3C;   // Puregram brand green-deep (was 0xFF298ACF)
+    public static final int TELEGRAM_COLOR = 0xFF3390EC;        // Lockgram accent: stock Telegram blue (was the brand green 0xFF2E9E4F)
+    public static final int TELEGRAM_COLOR_TEXT = 0xFF2B7CD3;   // Lockgram accent, deep tone for text, headers and dialog buttons (was the green-deep 0xFF1E7A3C)
     public static final int DEFAULT_BLACK_TEXT = 0xFF1A1D21;   // -15065823
 
     private static SparseArray<String> colorKeysMap;
@@ -78,7 +78,7 @@ public class ThemeColors {
 
         defaultColors[key_windowBackgroundWhite] = 0xffffffff;
         defaultColors[key_windowBackgroundUnchecked] = 0xff96A2AD;
-        defaultColors[key_windowBackgroundChecked] = 0xff229AF0;
+        defaultColors[key_windowBackgroundChecked] = TELEGRAM_COLOR;
         defaultColors[key_windowBackgroundCheckText] = 0xffffffff;
         defaultColors[key_progressCircle] = 0xff1c93e3;
         defaultColors[key_windowBackgroundWhiteGrayIcon] = 0xff1a1d21;

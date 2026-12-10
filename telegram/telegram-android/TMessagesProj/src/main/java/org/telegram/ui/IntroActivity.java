@@ -986,7 +986,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private void updateColors(boolean fromTheme) {
-        startMessagingButtonBackground.setColors(new int[]{0xFF3FB768, 0xFF1E7A3C});  // Puregram: brand-red intro button
+        startMessagingButtonBackground.setColors(new int[]{0xFF5AAEF2, 0xFF2B7CD3});  // Lockgram: accent blue gradient (was the brand green)
         logoDrawable.setColorFilter(Theme.multAlpha(getThemedColor(Theme.key_actionBarDefaultTitle), 0.9f), PorterDuff.Mode.MULTIPLY);
         fragmentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
         switchLanguageTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));

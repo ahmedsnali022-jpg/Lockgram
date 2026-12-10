@@ -14,6 +14,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.PuregramLock;
 import org.telegram.messenger.PuregramRules;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;

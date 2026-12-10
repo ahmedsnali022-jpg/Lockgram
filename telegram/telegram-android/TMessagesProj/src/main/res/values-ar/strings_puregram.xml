@@ -253,4 +253,18 @@
     <string name="PuregramTimerSetPassword">ظبّط باسورد التحكم الأبوي الأول.</string>
     <string name="PuregramTimerWait">وضع العدّاد لسه مطفي. فاضل %1$s. لما المدة تخلص اكتب الباسورد تاني عشان تشغّله.</string>
     <string name="PuregramTimerReady">تقدر تشغّله دلوقتي</string>
+    <string name="PuregramLockChip">مقفولة</string>
+    <string name="PuregramLockChooseChannel">القناة مقفولة. اختار طريقة الفتح.</string>
+    <string name="PuregramLockChooseGroup">الجروب مقفول. اختار طريقة الفتح.</string>
+    <string name="PuregramLockChooseBot">البوت مقفول. اختار طريقة الفتح.</string>
+    <string name="PuregramLockPassword">فتح بالباسورد</string>
+    <string name="PuregramLockPasswordHint">باسورد الرقابة الأبوية</string>
+    <string name="PuregramLockAsk">اطلب مساعدة من الرقم المسجل</string>
+    <string name="PuregramLockAskHint">الموافقة بترجعلك على تيليجرام</string>
+    <string name="PuregramLockStart">ابدأ العد التنازلي</string>
+    <string name="PuregramLockStartHint">%1$s وبعدها القناة تفتح لوحدها</string>
+    <string name="PuregramLockRunning">العد التنازلي شغال</string>
+    <string name="PuregramLockRunningHint">فاضل %1$s والقناة هتفتح لوحدها</string>
+    <string name="PuregramLockBlock">حظر دائم</string>
+    <string name="PuregramLockBlockHint">مش هتقدر تفتح القناة دي تاني</string>
 </resources>

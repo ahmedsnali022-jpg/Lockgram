@@ -261,4 +261,18 @@
     <string name="PuregramTimerSetPassword">Set a parental control password first.</string>
     <string name="PuregramTimerWait">Timer mode stays off. Time left: %1$s. Use your password again after the wait to turn it on.</string>
     <string name="PuregramTimerReady">Ready to turn on</string>
+    <string name="PuregramLockChip">Locked</string>
+    <string name="PuregramLockChooseChannel">This channel is locked. Choose how to open it.</string>
+    <string name="PuregramLockChooseGroup">This group is locked. Choose how to open it.</string>
+    <string name="PuregramLockChooseBot">This bot is locked. Choose how to open it.</string>
+    <string name="PuregramLockPassword">Open with the password</string>
+    <string name="PuregramLockPasswordHint">The parental control password</string>
+    <string name="PuregramLockAsk">Ask the saved number for help</string>
+    <string name="PuregramLockAskHint">The approval comes back to you on Telegram</string>
+    <string name="PuregramLockStart">Start the countdown</string>
+    <string name="PuregramLockStartHint">%1$s, then the channel opens on its own</string>
+    <string name="PuregramLockRunning">Countdown running</string>
+    <string name="PuregramLockRunningHint">%1$s left, and the channel opens on its own</string>
+    <string name="PuregramLockBlock">Block forever</string>
+    <string name="PuregramLockBlockHint">You will not be able to open this channel again</string>
 </resources>

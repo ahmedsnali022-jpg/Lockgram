@@ -11,6 +11,7 @@ import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.LaunchActivity;
+import org.telegram.ui.PuregramLockSheet;
 
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -1265,15 +1266,15 @@ public final class PuregramRules {
         final Rule existing = ruleForAccount(account, dialogId);
         final String title = titleOf(account, dialogId);
         final String identity = identityOf(account, dialogId);
-        final StringBuilder body = new StringBuilder();
-        if (!TextUtils.isEmpty(title)) {
-            body.append(title).append('\n');
-        }
-        body.append(identity).append("\n\n");
 
         if (existing != null && existing.isBlock()) {
             // A permanent block: say plainly that there is no way back, and offer
             // no control that pretends otherwise.
+            final StringBuilder body = new StringBuilder();
+            if (!TextUtils.isEmpty(title)) {
+                body.append(title).append('\n');
+            }
+            body.append(identity).append("\n\n");
             body.append(str(R.string.PuregramBlockedExplain));
             if (PuregramLock.isEnabled() && PuregramLock.isForbiddenTitle(titleOf(account, dialogId))) {
                 body.append("\n\n").append(str(R.string.PuregramBlockedByWord));
@@ -1287,71 +1288,48 @@ public final class PuregramRules {
             return;
         }
 
-        body.append(str(PuregramLock.isTimerMode()
-                ? R.string.PuregramGateExplain : R.string.PuregramTimerPasswordOnly));
-        // A running wait is shown as a time, and the third button becomes an
-        // explicit cancel: closing the dialog must not quietly reset the clock.
+        // A running wait is a row of its own in the sheet, so closing the sheet
+        // leaves the clock alone; only that row cancels it.
         final long waiting = allowRemainingMs(account, dialogId);
-        if (waiting > 0) {
-            body.append("\n\n").append(LocaleController.formatString(
-                    R.string.PuregramWaitRemaining, formatWait(waiting)));
-        }
-        // What the helper last said about this chat, so a refusal is not silent.
+        // The locked-chat sheet: the same answers the dialog used to offer, as
+        // rows, plus Ask for help when a helper number is set. The sheet only
+        // reports the tap; every decision is still made here.
         final PuregramHelp.Outcome answered = PuregramHelp.getInstance().outcomeFor(dialogId);
-        if (answered != null && !answered.approved) {
-            body.append("\n\n").append(LocaleController.formatString(
-                    R.string.PuregramHelpRejectedLine,
-                    android.text.format.DateFormat.getMediumDateFormat(activity)
-                            .format(new java.util.Date(answered.at))));
-        }
-        final AlertDialog.Builder builder = new AlertDialog.Builder(activity)
-                .setTitle(str(R.string.PuregramNotAvailable))
-                .setMessage(body.toString());
-        if (!PuregramHelp.isConfigured()) {
-            // No helper number: the dialog is exactly the one it always was.
-            builder.setPositiveButton(str(R.string.PuregramAllow), (d, w) -> {
-                        d.dismiss();
+        final String rejected = answered != null && !answered.approved
+                ? LocaleController.formatString(R.string.PuregramHelpRejectedLine,
+                android.text.format.DateFormat.getMediumDateFormat(activity)
+                        .format(new java.util.Date(answered.at)))
+                : null;
+        PuregramLockSheet.show(activity, account, dialogId, waiting, rejected,
+                new PuregramLockSheet.Listener() {
+                    @Override
+                    public void onPassword() {
                         onAllowTapped(account, dialogId);
-                    })
-                    .setNeutralButton(str(R.string.PuregramBlockForever), (d, w) -> {
-                        d.dismiss();
+                    }
+
+                    @Override
+                    public void onAskHelp() {
+                        PuregramHelp.getInstance().ask(account, dialogId,
+                                TextUtils.isEmpty(title) ? identity : title);
+                    }
+
+                    @Override
+                    public void onStartCountdown() {
+                        startOrReportWait(account, dialogId);
+                    }
+
+                    @Override
+                    public void onCancelCountdown() {
+                        if (cancelAllowRequest(account, dialogId)) {
+                            toast(str(R.string.PuregramWaitCancelled));
+                        }
+                    }
+
+                    @Override
+                    public void onBlock() {
                         confirmBlock(account, dialogId, null);
-                    });
-            if (waiting > 0) {
-                builder.setNegativeButton(str(R.string.PuregramWaitCancel), (d, w) -> {
-                    d.dismiss();
-                    if (cancelAllowRequest(account, dialogId)) {
-                        toast(str(R.string.PuregramWaitCancelled));
                     }
                 });
-            } else {
-                builder.setNegativeButton(str(R.string.PuregramClose), (d, w) -> d.dismiss());
-            }
-            builder.show();
-            return;
-        }
-        // With a helper set, the fourth choice no longer fits on three buttons,
-        // so the same three answers plus Ask for help are shown as a list.
-        final ArrayList<CharSequence> items = new ArrayList<>();
-        items.add(str(R.string.PuregramAllow));
-        items.add(str(R.string.PuregramHelpAsk));
-        items.add(str(R.string.PuregramBlockForever));
-        items.add(waiting > 0 ? str(R.string.PuregramWaitCancel) : str(R.string.PuregramClose));
-        builder.setItems(items.toArray(new CharSequence[0]), (d, which) -> {
-            d.dismiss();
-            if (which == 0) {
-                onAllowTapped(account, dialogId);
-            } else if (which == 1) {
-                PuregramHelp.getInstance().ask(account, dialogId,
-                        TextUtils.isEmpty(title) ? identity : title);
-            } else if (which == 2) {
-                confirmBlock(account, dialogId, null);
-            } else if (waiting > 0) {
-                if (cancelAllowRequest(account, dialogId)) {
-                    toast(str(R.string.PuregramWaitCancelled));
-                }
-            }
-        }).show();
     }
 
     /**

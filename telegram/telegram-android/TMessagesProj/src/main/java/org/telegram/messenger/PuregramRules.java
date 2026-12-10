@@ -47,6 +47,26 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class PuregramRules {
 
+    // ════════════════════════════════════════════════════════════════════════
+    // THE ALLOW COOLDOWN
+    //
+    // Asking to allow a channel, group or bot does not open it. The first tap
+    // records the time; the chat can only be allowed once the wait has passed,
+    // and every open attempt in between is refused with the time left. Closing
+    // the refusal dialog does not reset the clock; cancelling the wait, or
+    // blocking the chat, does — the next attempt then starts from zero.
+    //
+    // With parental control on, typing the password in the allow dialog opens
+    // the chat at once and the wait never starts. The wait itself is chosen in
+    // the parental control screen (1 to 4 weeks); see PuregramLock.waitMs().
+    // ════════════════════════════════════════════════════════════════════════
+
+    /** What requestAllow() did. */
+    public static final int ALLOW_STARTED = 0;   // the wait has just begun
+    public static final int ALLOW_WAITING = 1;   // the wait is still running
+    public static final int ALLOW_DONE = 2;      // allowed, the chat opens now
+    public static final int ALLOW_REFUSED = 3;   // blocked forever, or no account
+
     // ── Discovery surfaces removed from this build (POLICY_SPEC §9) ─────────
     /** Telegram's "show sensitive content" switch: never on, never shown. */
     public static final boolean SENSITIVE_CONTENT_ALLOWED = false;
@@ -67,31 +87,50 @@ public final class PuregramRules {
     /** The "Channels" / "Apps" / "Posts" discovery tabs in the search pager. */
     public static final boolean DISCOVERY_TABS_ENABLED = false;
     /**
-     * Searching Telegram at large: messages ({@code messages.searchGlobal}), public
-     * posts ({@code channels.searchPosts}) and peers ({@code contacts.search}).
+     * Searching Telegram at large: public posts ({@code channels.searchPosts}) and
+     * peers he is not in, users and channels alike ({@code contacts.search}).
      *
      * <p>Enforced in {@code ConnectionsManager.sendRequestInternal} rather than in
      * each screen: there are about ten call sites, and one of them (the Links tab)
      * reached global search by a path with no gate at all. Refusing the request
      * itself closes every route, including ones added by a later upstream merge.
      *
-     * <p>Opening a link you already have still works — that is
+     * <p>{@code messages.searchGlobal} is deliberately NOT on this list. It is the
+     * one request whose name says global and whose answer is not: the server answers
+     * it from the account's own dialogs, which is why the attach menu uses it to find
+     * music and files inside his chats. Refusing it emptied the Messages tab of the
+     * search screen and broke music and file search while attaching, without keeping
+     * one public result out.
+     *
+     * <p>Opening a link you already have still works: that is
      * {@code contacts.resolveUsername}, a different request, and what it resolves to
      * is still checked by the rules before it opens.
      */
     public static final boolean GLOBAL_SEARCH_ENABLED = false;
 
     /**
-     * An empty, well-formed answer for a refused global search, or null if this is
-     * not one. Returning an empty result rather than an error makes callers render
-     * their ordinary "nothing found" state instead of hanging or showing a failure.
+     * Messages inside his own chats ({@code messages.searchGlobal}). On: it is his
+     * history, not Telegram at large, and the Messages tab of the search screen runs
+     * on it.
+     */
+    public static final boolean MESSAGES_SEARCH_ENABLED = true;
+
+    /**
+     * An empty, well-formed answer for a refused search, or null if this is not one.
+     * Returning an empty result rather than an error makes callers render their
+     * ordinary "nothing found" state instead of hanging or showing a failure.
      */
     public static TLObject refuseGlobalSearch(TLObject request) {
-        if (GLOBAL_SEARCH_ENABLED || request == null) {
+        if (request == null) {
             return null;
         }
-        if (request instanceof TLRPC.TL_messages_searchGlobal
-                || request instanceof TLRPC.TL_channels_searchPosts) {
+        if (!MESSAGES_SEARCH_ENABLED && request instanceof TLRPC.TL_messages_searchGlobal) {
+            return new TLRPC.TL_messages_messages();
+        }
+        if (GLOBAL_SEARCH_ENABLED) {
+            return null;
+        }
+        if (request instanceof TLRPC.TL_channels_searchPosts) {
             return new TLRPC.TL_messages_messages();
         }
         if (request instanceof TLRPC.TL_contacts_search) {
@@ -120,6 +159,7 @@ public final class PuregramRules {
     private static final String KEY_TOKEN = "device_token";
     private static final String KEY_CACHE = "rules_cache_json";
     private static final String KEY_PENDING = "pending_ops_json";
+    private static final String KEY_ALLOW_REQUESTS = "allow_requests_json";
     private static final long REFRESH_INTERVAL_MS = 60 * 1000L;
     private static final long RETRY_INTERVAL_MS = 20 * 1000L;
     private static final int HTTP_TIMEOUT_MS = 15000;
@@ -175,6 +215,9 @@ public final class PuregramRules {
     private volatile Map<Long, Snapshot> byAccount = new HashMap<>();
     /** Changes made offline, replayed in order when the network returns. */
     private final List<JSONObject> pending = new ArrayList<>();
+    /** "tg_user_id:dialog_id" -> when the allow was asked for, epoch millis. */
+    private final Map<String, Long> allowRequests = new java.util.concurrent.ConcurrentHashMap<>();
+    private boolean allowRequestsLoaded;
     private volatile String token;
 
     private PuregramRules(Context context) {
@@ -343,12 +386,58 @@ public final class PuregramRules {
         if (KIND_USER.equals(kindOf(dialogId, user, chat))) {
             return true; // people are never gated
         }
-        return rule != null && RULE_ALLOW.equals(rule.rule);
+        // Parental control off — a fresh install. Nothing is gated; this is
+        // stock Telegram, and the allow and block lists only record decisions.
+        if (!PuregramLock.isEnabled()) {
+            return true;
+        }
+        if (rule != null && RULE_ALLOW.equals(rule.rule)) {
+            return true;
+        }
+        // Opened once means open for good. The password screen is a first-time
+        // door, not a toll booth: a chat the owner unlocked with the password,
+        // or by waiting the countdown out, is marked in the lock's own set and
+        // never gated again — not on the next launch, not after a re-login.
+        if (PuregramLock.isUnlocked(requestKey(self, dialogId))) {
+            return true;
+        }
+        // A wait that has run out becomes an allow here, so the chat opens by
+        // itself the first time it is tried after the wait is over.
+        return completeAllowIfDue(account, dialogId);
     }
 
     public boolean canOpen(int account, long userId, long chatId) {
         long dialogId = userId != 0 ? userId : (chatId != 0 ? -chatId : 0);
+        // The word list is applied HERE and nowhere else: this overload is the
+        // one ChatActivity calls when a chat is really being opened. Search
+        // results and list cells ask the other one, and a false match here is a
+        // permanent block, so it must never fire from a screen that is only
+        // drawing a row.
+        blockForbiddenTitle(account, dialogId);
         return canOpen(account, dialogId);
+    }
+
+    /**
+     * Parental control's word list, at the moment a chat is opened: a channel or
+     * group whose title matches is blocked for good, with no dialog and no allow
+     * button. An allow the owner made earlier is never overwritten.
+     */
+    private void blockForbiddenTitle(int account, long dialogId) {
+        if (dialogId >= 0 || !PuregramLock.isEnabled()) {
+            return; // people and bots are not titles we gate, and the lock is off
+        }
+        final TLRPC.Chat chat = MessagesController.getInstance(account).getChat(-dialogId);
+        if (chat == null || TextUtils.isEmpty(chat.title)) {
+            return;
+        }
+        if (!PuregramLock.isForbiddenTitle(chat.title)) {
+            return;
+        }
+        final Rule existing = ruleForAccount(account, dialogId);
+        if (existing != null && (existing.isBlock() || RULE_ALLOW.equals(existing.rule))) {
+            return; // already decided; an allow is the owner's own decision
+        }
+        block(account, dialogId);
     }
 
     /** Same rule for a peer already in hand (search results, cells). */
@@ -436,28 +525,168 @@ public final class PuregramRules {
     // ── Writing (allow / block / withdraw) ──────────────────────────────────
 
     /**
-     * Allow a chat. Refused outright when a block already exists — the ratchet is
-     * enforced here as well as on the server, so the UI never even appears to
-     * offer an unblock.
+     * Ask to allow a chat. Nothing opens now: the first call starts that chat's
+     * cooldown, and only an attempt made after PuregramLock.waitMs() has passed
+     * writes the rule. A block is refused outright — the ratchet is enforced
+     * here as well as on the server, so the UI never appears to offer an unblock.
      *
-     * @return true when the change was accepted locally.
+     * @return one of ALLOW_STARTED, ALLOW_WAITING, ALLOW_DONE, ALLOW_REFUSED.
      */
-    public boolean allow(int account, long dialogId) {
-        Rule existing = ruleForAccount(account, dialogId);
+    public int requestAllow(int account, long dialogId) {
+        final Rule existing = ruleForAccount(account, dialogId);
         if (existing != null && existing.isBlock()) {
+            return ALLOW_REFUSED;
+        }
+        final long self = UserConfig.getInstance(account).getClientUserId();
+        if (self == 0 || dialogId == 0) {
+            return ALLOW_REFUSED;
+        }
+        ensureRequestsLoaded();
+        final String key = requestKey(self, dialogId);
+        final Long asked = allowRequests.get(key);
+        final long now = System.currentTimeMillis();
+        if (asked == null) {
+            allowRequests.put(key, now);
+            saveRequests();
+            return ALLOW_STARTED;
+        }
+        if (now - asked >= PuregramLock.waitMs()) {
+            allowRequests.remove(key);
+            saveRequests();
+            return apply(account, dialogId, RULE_ALLOW) ? ALLOW_DONE : ALLOW_REFUSED;
+        }
+        return ALLOW_WAITING;
+    }
+
+    /** How long until this chat may be allowed; 0 when no wait is running. */
+    public long allowRemainingMs(int account, long dialogId) {
+        final long self = UserConfig.getInstance(account).getClientUserId();
+        if (self == 0 || dialogId == 0) {
+            return 0;
+        }
+        ensureRequestsLoaded();
+        final Long asked = allowRequests.get(requestKey(self, dialogId));
+        if (asked == null) {
+            return 0;
+        }
+        return Math.max(0L, PuregramLock.waitMs() - (System.currentTimeMillis() - asked));
+    }
+
+    /** Drop a running wait, so the next attempt starts from zero. */
+    public boolean cancelAllowRequest(int account, long dialogId) {
+        final long self = UserConfig.getInstance(account).getClientUserId();
+        if (self == 0) {
             return false;
         }
-        return apply(account, dialogId, RULE_ALLOW);
+        ensureRequestsLoaded();
+        if (allowRequests.remove(requestKey(self, dialogId)) == null) {
+            return false;
+        }
+        saveRequests();
+        return true;
     }
 
     /** Block a chat PERMANENTLY. Cannot be undone by any later call. */
     public boolean block(int account, long dialogId) {
+        cancelAllowRequest(account, dialogId); // a block ends any wait on the chat
         return apply(account, dialogId, RULE_BLOCK);
+    }
+
+    // ── The cooldown clock ──────────────────────────────────────────────────
+
+    private static String requestKey(long self, long dialogId) {
+        return self + ":" + dialogId;
+    }
+
+    /** Loaded once; the wait has to survive the app being killed. */
+    private void ensureRequestsLoaded() {
+        if (allowRequestsLoaded) {
+            return;
+        }
+        allowRequestsLoaded = true;
+        try {
+            final JSONObject stored =
+                    new JSONObject(prefs().getString(KEY_ALLOW_REQUESTS, "{}"));
+            final java.util.Iterator<String> keys = stored.keys();
+            while (keys.hasNext()) {
+                final String key = keys.next();
+                allowRequests.put(key, stored.optLong(key, 0L));
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void saveRequests() {
+        try {
+            final JSONObject out = new JSONObject();
+            for (Map.Entry<String, Long> entry : allowRequests.entrySet()) {
+                out.put(entry.getKey(), entry.getValue());
+            }
+            prefs().edit().putString(KEY_ALLOW_REQUESTS, out.toString()).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Called from canOpen(): a wait that has run out turns into an allow the
+     * moment the chat is checked again, so the chat simply opens once it is due.
+     * The common path is one map lookup and no I/O.
+     */
+    private boolean completeAllowIfDue(int account, long dialogId) {
+        final long self = UserConfig.getInstance(account).getClientUserId();
+        if (self == 0) {
+            return false;
+        }
+        ensureRequestsLoaded();
+        final String key = requestKey(self, dialogId);
+        final Long asked = allowRequests.get(key);
+        if (asked == null || System.currentTimeMillis() - asked < PuregramLock.waitMs()) {
+            return false;
+        }
+        allowRequests.remove(key);
+        saveRequests();
+        return apply(account, dialogId, RULE_ALLOW);
+    }
+
+    /** "4 weeks", "3 h 20 min", "45 min" — a wait, in the app's language. */
+    public static String formatWait(long ms) {
+        final long minutes = Math.max(1L, (ms + 59999L) / 60000L);
+        final long hours = minutes / 60L;
+        final long rest = minutes % 60L;
+        if (hours >= 24L && rest == 0 && hours % 24L == 0) {
+            final long days = hours / 24L;
+            if (days % 7L == 0) {
+                final long weeks = days / 7L;
+                if (weeks == 1) {
+                    return LocaleController.formatString(R.string.PuregramWeek1);
+                } else if (weeks == 2) {
+                    return LocaleController.formatString(R.string.PuregramWeek2);
+                } else if (weeks == 3) {
+                    return LocaleController.formatString(R.string.PuregramWeek3);
+                } else if (weeks == 4) {
+                    return LocaleController.formatString(R.string.PuregramWeek4);
+                }
+            }
+            return LocaleController.formatString(R.string.PuregramWaitDays, (int) days);
+        }
+        if (hours > 0 && rest > 0) {
+            return LocaleController.formatString(R.string.PuregramWaitHoursMinutes,
+                    (int) hours, (int) rest);
+        }
+        if (hours > 0) {
+            return LocaleController.formatString(R.string.PuregramWaitHours, (int) hours);
+        }
+        return LocaleController.formatString(R.string.PuregramWaitMinutes, (int) minutes);
     }
 
     /** Withdraw an allow (a tightening). Never touches a block. */
     public boolean withdraw(int account, long dialogId) {
         long self = UserConfig.getInstance(account).getClientUserId();
+        cancelAllowRequest(account, dialogId); // withdrawing ends any wait too
+        // Withdrawing an allow puts the chat back behind the gate, so it has to
+        // leave the unlocked set too — otherwise "open for good" would outlive
+        // the very decision that ended it.
+        PuregramLock.setUnlocked(requestKey(self, dialogId), false);
         Rule existing = ruleFor(self, dialogId);
         if (existing == null || existing.isBlock()) {
             return false;
@@ -521,6 +750,11 @@ public final class PuregramRules {
         byAccount = next;
         saveCache();
         notifyDialogsChanged();
+        // An allow is the owner's own decision — the password, or a wait that
+        // ran out — and it is meant to last. Record it in the lock's own set so
+        // the password screen never comes back for this chat, even if a sync
+        // later loses the rule. A block clears the mark.
+        PuregramLock.setUnlocked(requestKey(self, dialogId), RULE_ALLOW.equals(rule));
         if (!RULE_ALLOW.equals(rule)) {
             // Stopping future notifications is not enough: whatever this chat
             // already put in the shade is still sitting there, and tapping it
@@ -645,6 +879,9 @@ public final class PuregramRules {
             // A permanent block: say plainly that there is no way back, and offer
             // no control that pretends otherwise.
             body.append(str(R.string.PuregramBlockedExplain));
+            if (PuregramLock.isEnabled() && PuregramLock.isForbiddenTitle(titleOf(account, dialogId))) {
+                body.append("\n\n").append(str(R.string.PuregramBlockedByWord));
+            }
             new AlertDialog.Builder(activity)
                     .setTitle(str(R.string.PuregramBlockedTitle))
                     .setMessage(body.toString())
@@ -655,22 +892,76 @@ public final class PuregramRules {
         }
 
         body.append(str(R.string.PuregramGateExplain));
-        new AlertDialog.Builder(activity)
+        // A running wait is shown as a time, and the third button becomes an
+        // explicit cancel: closing the dialog must not quietly reset the clock.
+        final long waiting = allowRemainingMs(account, dialogId);
+        if (waiting > 0) {
+            body.append("\n\n").append(LocaleController.formatString(
+                    R.string.PuregramWaitRemaining, formatWait(waiting)));
+        }
+        final AlertDialog.Builder builder = new AlertDialog.Builder(activity)
                 .setTitle(str(R.string.PuregramNotAvailable))
                 .setMessage(body.toString())
                 .setPositiveButton(str(R.string.PuregramAllow), (d, w) -> {
                     d.dismiss();
-                    if (allow(account, dialogId)) {
-                        toast(str(R.string.PuregramAllowed));
-                    }
+                    onAllowTapped(account, dialogId);
                 })
                 .setNeutralButton(str(R.string.PuregramBlockForever), (d, w) -> {
                     d.dismiss();
                     confirmBlock(account, dialogId, null);
-                })
-                .setNegativeButton(str(R.string.PuregramClose),
-                        (d, w) -> d.dismiss())
-                .show();
+                });
+        if (waiting > 0) {
+            builder.setNegativeButton(str(R.string.PuregramWaitCancel), (d, w) -> {
+                d.dismiss();
+                if (cancelAllowRequest(account, dialogId)) {
+                    toast(str(R.string.PuregramWaitCancelled));
+                }
+            });
+        } else {
+            builder.setNegativeButton(str(R.string.PuregramClose), (d, w) -> d.dismiss());
+        }
+        builder.show();
+    }
+
+    /**
+     * The Allow button. With parental control on, the password opens the chat at
+     * once; a wrong password, or closing the prompt, starts the wait instead.
+     */
+    private void onAllowTapped(final int account, final long dialogId) {
+        if (PuregramLock.isEnabled() && PuregramLock.hasPassword()) {
+            final LaunchActivity activity = LaunchActivity.instance;
+            if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+                return;
+            }
+            PuregramLock.promptPassword(activity, accepted -> {
+                if (accepted) {
+                    cancelAllowRequest(account, dialogId);
+                    if (apply(account, dialogId, RULE_ALLOW)) {
+                        toast(str(R.string.PuregramAllowed));
+                    }
+                } else {
+                    startOrReportWait(account, dialogId);
+                }
+            });
+            return;
+        }
+        startOrReportWait(account, dialogId);
+    }
+
+    /** No password given: start the wait, or say how much of it is left. */
+    private void startOrReportWait(int account, long dialogId) {
+        final int result = requestAllow(account, dialogId);
+        if (result == ALLOW_DONE) {
+            toast(str(R.string.PuregramAllowed));
+        } else if (result == ALLOW_STARTED) {
+            toast(LocaleController.formatString(R.string.PuregramWaitStarted,
+                    formatWait(PuregramLock.waitMs())));
+        } else if (result == ALLOW_WAITING) {
+            toast(LocaleController.formatString(R.string.PuregramWaitRemaining,
+                    formatWait(allowRemainingMs(account, dialogId))));
+        } else {
+            toast(str(R.string.PuregramCannotUnblock));
+        }
     }
 
     /**
@@ -844,7 +1135,11 @@ public final class PuregramRules {
     }
 
     private boolean applyOnUiThread(int account, long dialogId, String rule) {
-        return RULE_BLOCK.equals(rule) ? block(account, dialogId) : allow(account, dialogId);
+        if (RULE_BLOCK.equals(rule)) {
+            return block(account, dialogId);
+        }
+        // A pasted "allow all" starts each chat's wait, exactly like the dialog.
+        return requestAllow(account, dialogId) != ALLOW_REFUSED;
     }
 
     /** Resolve @username -> dialog id, blocking the calling background thread. */

@@ -369,6 +369,18 @@ public class ConnectionsManager extends BaseController {
     }
 
     private void sendRequestInternal(TLObject object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken) {
+        if (org.telegram.messenger.PuregramRules.refusesChildModeRequest(currentAccount, object)) {
+            final TLRPC.TL_error error = new TLRPC.TL_error();
+            error.code = 403;
+            error.text = "PUREGRAM_CHILD_MODE_CONTACT_REQUIRED";
+            if (onComplete != null) {
+                Utilities.stageQueue.postRunnable(() -> onComplete.run(null, error));
+            } else if (onCompleteTimestamp != null) {
+                Utilities.stageQueue.postRunnable(() -> onCompleteTimestamp.run(null, error, 0L));
+            }
+            object.freeResources();
+            return;
+        }
         // Puregram: global search never reaches the network. This is the one funnel
         // every request passes through, so no screen — present or future — can open
         // a route around it. Callers get an empty result and show "nothing found".

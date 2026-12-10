@@ -148,6 +148,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
     private int lastMessagesSearchFilterFlags;
     private String currentMessagesQuery;
     private int nextSearchRate;
+    private MessageObject safeModeSearchCursor;
     private int lastSearchId;
     private int lastGlobalSearchId;
     private int lastLocalSearchId;
@@ -283,6 +284,16 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
     }
 
     private boolean filter(Object obj) {
+        if (obj instanceof TLRPC.User) {
+            final TLRPC.User user = (TLRPC.User) obj;
+            if (org.telegram.messenger.PuregramRules.hidesPrivateUser(currentAccount, user.id)) {
+                return false;
+            }
+        } else if (obj instanceof TLRPC.EncryptedChat
+                && org.telegram.messenger.PuregramRules.hidesPrivateUser(currentAccount,
+                        ((TLRPC.EncryptedChat) obj).user_id)) {
+            return false;
+        }
         if (dialogsType != DialogsActivity.DIALOGS_TYPE_START_ATTACH_BOT) {
             return true;
         }
@@ -374,7 +385,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
     }
 
     public void loadMoreSearchMessages() {
-        if (reqForumId != 0 && reqId != 0) {
+        if (reqForumId != 0 || reqId != 0) {
             return;
         }
         if (lastMessagesSearchId != lastSearchId) {
@@ -466,6 +477,9 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
                         for (int a = 0; a < res.messages.size(); a++) {
                             TLRPC.Message message = res.messages.get(a);
                             long did = MessageObject.getDialogId(message);
+                            if (org.telegram.messenger.PuregramRules.hidesPrivateDialog(currentAccount, did)) {
+                                continue;
+                            }
                             int maxId = MessagesController.getInstance(currentAccount).deletedHistory.get(did);
                             if (maxId != 0 && message.id <= maxId) {
                                 continue;
@@ -559,8 +573,9 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
         if (!query.equals(lastMessagesSearchString)) {
             forceLoadingMessages = false;
         }
-        if (query.equals(lastMessagesSearchString) && lastMessagesSearchFilterFlags == currentMessagesFilter.flags && !searchResultMessages.isEmpty() && lastMessagesSearchId == lastSearchId) {
-            MessageObject lastMessage = searchResultMessages.get(searchResultMessages.size() - 1);
+        if (query.equals(lastMessagesSearchString) && lastMessagesSearchFilterFlags == currentMessagesFilter.flags
+                && safeModeSearchCursor != null && lastMessagesSearchId == lastSearchId) {
+            MessageObject lastMessage = safeModeSearchCursor;
             req.offset_id = lastMessage.getId();
             req.offset_rate = nextSearchRate;
             long id = MessageObject.getPeerId(lastMessage.messageOwner.peer_id);
@@ -621,9 +636,13 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
                             searchResultMessages.clear();
                         }
                         nextSearchRate = res.next_rate;
+                        safeModeSearchCursor = messageObjects.isEmpty() ? null : messageObjects.get(messageObjects.size() - 1);
                         for (int a = 0; a < res.messages.size(); a++) {
                             TLRPC.Message message = res.messages.get(a);
                             long did = MessageObject.getDialogId(message);
+                            if (org.telegram.messenger.PuregramRules.hidesPrivateDialog(currentAccount, did)) {
+                                continue;
+                            }
                             int maxId = MessagesController.getInstance(currentAccount).deletedHistory.get(did);
                             if (maxId != 0 && message.id <= maxId) {
                                 continue;
@@ -992,6 +1011,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
             for (int i = 0; i < result.size(); ++i) {
                 if (!filter(result.get(i))) {
                     result.remove(i);
+                    names.remove(i);
                     i--;
                 }
             }
@@ -1705,7 +1725,9 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
     }
 
     private boolean hasHints() {
-        return !searchWas && !MediaDataController.getInstance(currentAccount).hints.isEmpty() && (dialogsType != DialogsActivity.DIALOGS_TYPE_START_ATTACH_BOT || dialogsActivity.allowUsers);
+        return !org.telegram.messenger.PuregramLock.isSafeMode()
+                && !org.telegram.messenger.PuregramLock.isChildMode()
+                && !searchWas && !MediaDataController.getInstance(currentAccount).hints.isEmpty() && (dialogsType != DialogsActivity.DIALOGS_TYPE_START_ATTACH_BOT || dialogsActivity.allowUsers);
     }
 
     private int messagesSectionPosition = -1;

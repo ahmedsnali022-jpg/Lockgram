@@ -1940,6 +1940,14 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
 
     private int shiftDp = 4;
     private void selectDialog(View cell, TLRPC.Dialog dialog) {
+        if (dialog != null
+                && (org.telegram.messenger.PuregramRules.forbidsPrivateSend(currentAccount, dialog.id)
+                || org.telegram.messenger.PuregramRules.hidesPrivateDialog(currentAccount, dialog.id))) {
+            if (org.telegram.messenger.PuregramRules.forbidsPrivateSend(currentAccount, dialog.id)) {
+                org.telegram.messenger.PuregramRules.showChildSendBlocked();
+            }
+            return;
+        }
         if (dialog instanceof ShareDialogsAdapter.MyStoryDialog) {
             onShareStory(cell);
             return;
@@ -2399,6 +2407,12 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
     }
 
     protected void sendInternal(boolean withSound) {
+        for (int a = 0; a < selectedDialogs.size(); a++) {
+            if (org.telegram.messenger.PuregramRules.forbidsPrivateSend(currentAccount, selectedDialogs.keyAt(a))) {
+                org.telegram.messenger.PuregramRules.showChildSendBlocked();
+                return;
+            }
+        }
         for (int a = 0; a < selectedDialogs.size(); a++) {
             long key = selectedDialogs.keyAt(a);
             if (AlertsCreator.checkSlowMode(getContext(), currentAccount, key, frameLayout2.getTag() != null && commentTextView.length() > 0)) {
@@ -2919,8 +2933,11 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
             }
             if (!MessagesController.getInstance(currentAccount).dialogsForward.isEmpty()) {
                 TLRPC.Dialog dialog = MessagesController.getInstance(currentAccount).dialogsForward.get(0);
-                dialogs.add(dialog);
-                dialogsMap.put(dialog.id, dialog);
+                if (!org.telegram.messenger.PuregramRules.hidesPrivateDialog(currentAccount, dialog.id)
+                        && !org.telegram.messenger.PuregramRules.forbidsPrivateSend(currentAccount, dialog.id)) {
+                    dialogs.add(dialog);
+                    dialogsMap.put(dialog.id, dialog);
+                }
             }
             ArrayList<TLRPC.Dialog> archivedDialogs = new ArrayList<>();
             ArrayList<TLRPC.Dialog> allDialogs = MessagesController.getInstance(currentAccount).getAllDialogs();
@@ -2929,7 +2946,9 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                 if (!(dialog instanceof TLRPC.TL_dialog)) {
                     continue;
                 }
-                if (dialog.id == selfUserId) {
+                if (dialog.id == selfUserId
+                        || org.telegram.messenger.PuregramRules.hidesPrivateDialog(currentAccount, dialog.id)
+                        || org.telegram.messenger.PuregramRules.forbidsPrivateSend(currentAccount, dialog.id)) {
                     continue;
                 }
                 if (!DialogObject.isEncryptedDialog(dialog.id)) {
@@ -3155,6 +3174,10 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
             searchAdapterHelper = new SearchAdapterHelper(false) {
                 @Override
                 protected boolean filter(TLObject obj) {
+                    if (obj instanceof TLRPC.User) {
+                        TLRPC.User user = (TLRPC.User) obj;
+                        return !org.telegram.messenger.PuregramRules.hidesPrivateUser(currentAccount, user.id);
+                    }
                     return !(obj instanceof TLRPC.Chat) || ChatObject.canWriteToChat((TLRPC.Chat) obj);
                 }
             };
@@ -3393,6 +3416,10 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                     DialogSearchResult obj = (DialogSearchResult) result.get(a);
                     if (obj.object instanceof TLRPC.User) {
                         TLRPC.User user = (TLRPC.User) obj.object;
+                        if (org.telegram.messenger.PuregramRules.hidesPrivateUser(currentAccount, user.id)) {
+                            result.remove(a--);
+                            continue;
+                        }
                         MessagesController.getInstance(currentAccount).putUser(user, true);
                     } else if (obj.object instanceof TLRPC.Chat) {
                         TLRPC.Chat chat = (TLRPC.Chat) obj.object;

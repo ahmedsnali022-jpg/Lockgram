@@ -65,6 +65,7 @@ public final class PuregramRules {
     public static final int ALLOW_STARTED = 0;   // the wait has just begun
     public static final int ALLOW_WAITING = 1;   // the wait is still running
     public static final int ALLOW_DONE = 2;      // allowed, the chat opens now
+    public static final int ALLOW_PASSWORD_REQUIRED = 4;
     public static final int ALLOW_REFUSED = 3;   // blocked forever, or no account
 
     // ── Discovery surfaces removed from this build (POLICY_SPEC §9) ─────────
@@ -160,6 +161,7 @@ public final class PuregramRules {
     private static final String KEY_CACHE = "rules_cache_json";
     private static final String KEY_PENDING = "pending_ops_json";
     private static final String KEY_ALLOW_REQUESTS = "allow_requests_json";
+    private static final String KEY_ALLOW_REQUEST_NAMES = "allow_request_names_json";
     private static final long REFRESH_INTERVAL_MS = 60 * 1000L;
     private static final long RETRY_INTERVAL_MS = 20 * 1000L;
     private static final int HTTP_TIMEOUT_MS = 15000;
@@ -192,6 +194,20 @@ public final class PuregramRules {
         }
     }
 
+    /** A device-local wait. The start time identifies this particular countdown. */
+    public static final class Waiting {
+        public final long accountId, dialogId, startedAt, opensAt;
+        public final String name;
+
+        private Waiting(long accountId, long dialogId, long startedAt, long opensAt, String name) {
+            this.accountId = accountId;
+            this.dialogId = dialogId;
+            this.startedAt = startedAt;
+            this.opensAt = opensAt;
+            this.name = name;
+        }
+    }
+
     /** Immutable per-account snapshot. */
     private static final class Snapshot {
         final int version;
@@ -217,6 +233,8 @@ public final class PuregramRules {
     private final List<JSONObject> pending = new ArrayList<>();
     /** "tg_user_id:dialog_id" -> when the allow was asked for, epoch millis. */
     private final Map<String, Long> allowRequests = new java.util.concurrent.ConcurrentHashMap<>();
+    // Names are saved beside the timer so link-only peers can still be shown after a restart.
+    private final Map<String, String> allowRequestNames = new HashMap<>();
     private boolean allowRequestsLoaded;
     private volatile String token;
 
@@ -356,6 +374,104 @@ public final class PuregramRules {
         return rule != null && rule.isBlock();
     }
 
+    /** A private dialog here includes a secret chat and a bot DM. Saved Messages is self. */
+    public static boolean hidesPrivateDialog(int account, long dialogId) {
+        if (!PuregramLock.hidesNonContactInbox()) {
+            return false;
+        }
+        if (DialogObject.isEncryptedDialog(dialogId)) {
+            final TLRPC.EncryptedChat chat = MessagesController.getInstance(account)
+                    .getEncryptedChat(DialogObject.getEncryptedChatId(dialogId));
+            return chat == null || hidesPrivateUser(account, chat.user_id);
+        }
+        return DialogObject.isUserDialog(dialogId) && hidesPrivateUser(account, dialogId);
+    }
+
+    /** The actual Telegram contact list, not mutual-contact status or phonebook guesses. */
+    public static boolean hidesPrivateUser(int account, long userId) {
+        return PuregramLock.hidesNonContactInbox() && (userId == 0
+                || userId != UserConfig.getInstance(account).getClientUserId()
+                && !ContactsController.getInstance(account).isContact(userId));
+    }
+
+    /** Child mode limits outbound DMs to contacts. */
+    public static boolean forbidsPrivateSend(int account, long dialogId) {
+        if (!PuregramLock.isChildMode()) {
+            return false;
+        }
+        if (DialogObject.isEncryptedDialog(dialogId)) {
+            final TLRPC.EncryptedChat chat = MessagesController.getInstance(account)
+                    .getEncryptedChat(DialogObject.getEncryptedChatId(dialogId));
+            return chat == null || forbidsPrivateSend(account, chat.user_id);
+        }
+        if (!DialogObject.isUserDialog(dialogId) || dialogId == UserConfig.getInstance(account).getClientUserId()
+                || ContactsController.getInstance(account).isContact(dialogId)) {
+            return false;
+        }
+        return true;
+    }
+
+    public static void showChildSendBlocked() {
+        AndroidUtilities.runOnUIThread(() -> android.widget.Toast.makeText(
+                ApplicationLoader.applicationContext, str(R.string.PuregramChildBlocked),
+                android.widget.Toast.LENGTH_SHORT).show());
+    }
+
+    /** Recheck at the network boundary so pending uploads and retry paths do not bypass the UI. */
+    public static boolean refusesChildModeRequest(int account, TLObject request) {
+        if (!PuregramLock.isChildMode()) {
+            return false;
+        }
+        final TLRPC.InputPeer peer;
+        if (request instanceof TLRPC.TL_messages_sendMessage) {
+            peer = ((TLRPC.TL_messages_sendMessage) request).peer;
+        } else if (request instanceof TLRPC.TL_messages_sendMedia) {
+            peer = ((TLRPC.TL_messages_sendMedia) request).peer;
+        } else if (request instanceof TLRPC.TL_messages_sendMultiMedia) {
+            peer = ((TLRPC.TL_messages_sendMultiMedia) request).peer;
+        } else if (request instanceof TLRPC.TL_messages_forwardMessages) {
+            peer = ((TLRPC.TL_messages_forwardMessages) request).to_peer;
+        } else if (request instanceof TLRPC.TL_messages_forwardMessage) {
+            peer = ((TLRPC.TL_messages_forwardMessage) request).peer;
+        } else if (request instanceof TLRPC.TL_messages_sendInlineBotResult) {
+            peer = ((TLRPC.TL_messages_sendInlineBotResult) request).peer;
+        } else if (request instanceof TLRPC.TL_messages_editMessage) {
+            peer = ((TLRPC.TL_messages_editMessage) request).peer;
+        } else if (request instanceof TLRPC.TL_messages_sendScheduledMessages) {
+            peer = ((TLRPC.TL_messages_sendScheduledMessages) request).peer;
+        } else if (request instanceof TLRPC.TL_messages_sendQuickReplyMessages) {
+            peer = ((TLRPC.TL_messages_sendQuickReplyMessages) request).peer;
+        } else if (request instanceof TLRPC.TL_messages_sendEncrypted) {
+            return refusesEncryptedSend(account, ((TLRPC.TL_messages_sendEncrypted) request).peer);
+        } else if (request instanceof TLRPC.TL_messages_sendEncryptedFile) {
+            return refusesEncryptedSend(account, ((TLRPC.TL_messages_sendEncryptedFile) request).peer);
+        } else if (request instanceof TLRPC.TL_messages_requestEncryption) {
+            final TLRPC.InputUser user = ((TLRPC.TL_messages_requestEncryption) request).user_id;
+            return user != null && forbidsPrivateSend(account, user.user_id);
+        } else {
+            return false;
+        }
+        return peer != null && forbidsPrivateSend(account, DialogObject.getPeerDialogId(peer));
+    }
+
+    private static boolean refusesEncryptedSend(int account, TLRPC.TL_inputEncryptedChat peer) {
+        return peer != null && forbidsPrivateSend(account, DialogObject.makeEncryptedDialogId(peer.chat_id));
+    }
+
+    /** Rebuild local views without deleting messages or marking any chat as read. */
+    public static void refreshSafeModeAccount(int account) {
+        AndroidUtilities.runOnUIThread(() -> {
+            if (!UserConfig.getInstance(account).isClientActivated()) {
+                return;
+            }
+            MessagesController.getInstance(account).sortDialogs(null);
+            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.dialogsNeedReload);
+            NotificationsController.getInstance(account).refreshSafeMode();
+            final MessagesStorage storage = MessagesStorage.getInstance(account);
+            storage.getStorageQueue().postRunnable(() -> storage.resetAllUnreadCounters(false));
+        });
+    }
+
     /** Universal "may this chat be opened?" check (POLICY_SPEC §2). */
     public boolean canOpen(int account, long dialogId) {
         if (dialogId == 0) {
@@ -368,6 +484,9 @@ public final class PuregramRules {
         final Rule rule = ruleFor(self, dialogId);
         if (rule != null && rule.isBlock()) {
             return false; // permanent, checked before everything else
+        }
+        if (hidesPrivateDialog(account, dialogId)) {
+            return false;
         }
         if (DialogObject.isEncryptedDialog(dialogId)) {
             return true; // a secret chat is a person
@@ -516,6 +635,241 @@ public final class PuregramRules {
         return out;
     }
 
+    /** One joined chat on the parental-control switches screen. */
+    public static final class ChatEntry {
+        public final long dialogId;
+        public final String title;
+        public final String kind;
+        public final boolean approved;
+
+        ChatEntry(long dialogId, String title, String kind, boolean approved) {
+            this.dialogId = dialogId;
+            this.title = title;
+            this.kind = kind;
+            this.approved = approved;
+        }
+    }
+
+    /**
+     * Every joined group, channel and bot, with its switch state. People are
+     * not listed — they are never gated — and a permanently blocked chat is
+     * left out, so this screen cannot show a name the rules screen hides.
+     * Read-only: nothing here starts a wait or grants an allow.
+     */
+    public ArrayList<ChatEntry> lockableChats(int account) {
+        final ArrayList<ChatEntry> out = new ArrayList<>();
+        final long self = UserConfig.getInstance(account).getClientUserId();
+        if (self == 0) {
+            return out;
+        }
+        final MessagesController mc = MessagesController.getInstance(account);
+        final java.util.HashSet<Long> seen = new java.util.HashSet<>();
+        // Folder 0 is the chat list and folder 1 the archive; a chat lives in one.
+        for (int folder : new int[]{0, 1}) {
+            final ArrayList<TLRPC.Dialog> dialogs = mc.getDialogs(folder);
+            if (dialogs == null) {
+                continue;
+            }
+            for (TLRPC.Dialog dialog : dialogs) {
+                if (dialog == null || dialog.id == 0) {
+                    continue;
+                }
+                final long dialogId = dialog.id;
+                if (dialogId == self || DialogObject.isEncryptedDialog(dialogId)) {
+                    continue;
+                }
+                if (!seen.add(dialogId)) {
+                    continue;
+                }
+                String title;
+                String kind;
+                if (DialogObject.isUserDialog(dialogId)) {
+                    final TLRPC.User user = mc.getUser(dialogId);
+                    if (user == null || !user.bot) {
+                        continue; // people are never gated
+                    }
+                    if (user.restriction_reason != null && !user.restriction_reason.isEmpty()) {
+                        continue; // cannot be opened at all, so a switch would lie
+                    }
+                    title = UserObject.getUserName(user);
+                    kind = KIND_BOT;
+                } else {
+                    final TLRPC.Chat chat = mc.getChat(-dialogId);
+                    if (chat == null || chat.deactivated || ChatObject.isNotInChat(chat)) {
+                        continue;
+                    }
+                    if (chat.restriction_reason != null && !chat.restriction_reason.isEmpty()) {
+                        continue;
+                    }
+                    title = chat.title;
+                    kind = ChatObject.isChannelAndNotMegaGroup(chat) ? KIND_CHANNEL : KIND_GROUP;
+                }
+                final Rule rule = ruleForAccount(account, dialogId);
+                if (rule != null && rule.isBlock()) {
+                    continue; // a blocked name stays hidden, even here
+                }
+                out.add(new ChatEntry(dialogId,
+                        TextUtils.isEmpty(title) ? identityOf(account, dialogId) : title,
+                        kind, isChatApproved(account, dialogId)));
+            }
+        }
+        Collections.sort(out, (a, b) -> a.title.compareToIgnoreCase(b.title));
+        return out;
+    }
+
+    /** Whether this chat opens without the password: an allow, or an earlier unlock. */
+    public boolean isChatApproved(int account, long dialogId) {
+        final long self = UserConfig.getInstance(account).getClientUserId();
+        if (self == 0 || dialogId == 0) {
+            return false;
+        }
+        final Rule rule = ruleFor(self, dialogId);
+        if (rule != null && rule.isBlock()) {
+            return false;
+        }
+        return (rule != null && RULE_ALLOW.equals(rule.rule))
+                || PuregramLock.isUnlocked(requestKey(self, dialogId));
+    }
+
+    /**
+     * The switch on the chats screen. On is the password's own decision: the
+     * chat is allowed at once, with no prompt — the screen is already behind
+     * the parental control password — and any countdown on it ends. Off only
+     * takes the approval back: the chat closes and opens again with the
+     * password, or by switching it on here. A permanent block is never lifted.
+     */
+    public synchronized boolean setChatApproved(int account, long dialogId, boolean approved) {
+        final long self = UserConfig.getInstance(account).getClientUserId();
+        if (self == 0 || dialogId == 0) {
+            return false;
+        }
+        final Rule existing = ruleFor(self, dialogId);
+        if (existing != null && existing.isBlock()) {
+            return false;
+        }
+        if (approved) {
+            cancelAllowRequest(account, dialogId);
+            return apply(account, dialogId, RULE_ALLOW);
+        }
+        final boolean wasApproved = (existing != null && RULE_ALLOW.equals(existing.rule))
+                || PuregramLock.isUnlocked(requestKey(self, dialogId));
+        withdraw(account, dialogId);
+        return wasApproved;
+    }
+
+    /** Stop and erase all chat countdowns on this device; leave finished rules alone. */
+    public synchronized void turnChatTimersOff() {
+        PuregramLock.disableTimerMode();
+        ensureRequestsLoaded();
+        allowRequests.clear();
+        allowRequestNames.clear();
+        saveRequests();
+        notifyDialogsChanged();
+    }
+
+    public synchronized int turnChatTimersOnAfterPassword() {
+        if (!PuregramLock.isTimerMode()) {
+            // Also recover a shutdown between persisting OFF and clearing the old waits.
+            ensureRequestsLoaded();
+            if (!allowRequests.isEmpty()) {
+                allowRequests.clear();
+                allowRequestNames.clear();
+                saveRequests();
+            }
+        }
+        final int result = PuregramLock.requestTimerOnAfterPassword();
+        if (result == PuregramLock.SAFE_OFF_DONE) {
+            notifyDialogsChanged();
+        }
+        return result;
+    }
+
+    /** Read active waits without running the chat gate or granting any allows. */
+    public synchronized ArrayList<Waiting> waitingOf(int account) {
+        final ArrayList<Waiting> result = new ArrayList<>();
+        if (!PuregramLock.isTimerMode()) {
+            return result;
+        }
+        final long self = UserConfig.getInstance(account).getClientUserId();
+        if (self == 0) {
+            return result;
+        }
+        ensureRequestsLoaded();
+        final String prefix = self + ":";
+        final long now = System.currentTimeMillis();
+        final long duration = PuregramLock.waitMs();
+        for (Map.Entry<String, Long> entry : allowRequests.entrySet()) {
+            final String key = entry.getKey();
+            final long started = entry.getValue();
+            final long opensAt = started + duration;
+            if (!key.startsWith(prefix) || started <= 0 || opensAt <= now) {
+                continue;
+            }
+            final long id;
+            try {
+                id = Long.parseLong(key.substring(prefix.length()));
+            } catch (NumberFormatException ignored) {
+                continue;
+            }
+            if (id == 0 || id == self || DialogObject.isEncryptedDialog(id)
+                    || hidesPrivateDialog(account, id)
+                    || ruleFor(self, id) != null || PuregramLock.isUnlocked(key)) {
+                continue;
+            }
+            if (DialogObject.isUserDialog(id)) {
+                final TLRPC.User user = MessagesController.getInstance(account).getUser(id);
+                if (user != null && !user.bot) {
+                    continue;
+                }
+            }
+            String name = titleOf(account, id);
+            if (TextUtils.isEmpty(name)) {
+                name = allowRequestNames.get(key);
+            }
+            if (TextUtils.isEmpty(name)) {
+                name = identityOf(account, id);
+            }
+            result.add(new Waiting(self, id, started, opensAt, name));
+        }
+        Collections.sort(result, (a, b) -> {
+            final int byTime = Long.compare(a.opensAt, b.opensAt);
+            return byTime != 0 ? byTime : Long.compare(a.dialogId, b.dialogId);
+        });
+        return result;
+    }
+
+    /** Never act on a row from another account or on a cancelled/restarted wait. */
+    public synchronized boolean isCurrentWaiting(int account, Waiting row) {
+        if (!PuregramLock.isTimerMode() || UserConfig.getInstance(account).getClientUserId() != row.accountId) {
+            return false;
+        }
+        ensureRequestsLoaded();
+        final String key = requestKey(row.accountId, row.dialogId);
+        final Long started = allowRequests.get(key);
+        return !hidesPrivateDialog(account, row.dialogId)
+                && started != null && started == row.startedAt
+                && System.currentTimeMillis() - started < PuregramLock.waitMs()
+                && ruleFor(row.accountId, row.dialogId) == null && !PuregramLock.isUnlocked(key);
+    }
+
+    public synchronized boolean cancelWaiting(int account, Waiting row) {
+        return isCurrentWaiting(account, row) && cancelAllowRequest(account, row.dialogId);
+    }
+
+    // Called only by the success callback of the existing password prompt.
+    public synchronized boolean allowWaitingAfterPassword(int account, Waiting row) {
+        if (!isCurrentWaiting(account, row)) {
+            return false;
+        }
+        cancelAllowRequest(account, row.dialogId);
+        return apply(account, row.dialogId, RULE_ALLOW);
+    }
+
+    // Called only after the existing permanent-block warning is confirmed.
+    public synchronized boolean blockWaiting(int account, Waiting row) {
+        return isCurrentWaiting(account, row) && block(account, row.dialogId);
+    }
+
     /** ISO timestamp when this account's data will be erased, or null. */
     public String erasureEffectiveAt(int account) {
         Snapshot snapshot = byAccount.get(UserConfig.getInstance(account).getClientUserId());
@@ -532,7 +886,7 @@ public final class PuregramRules {
      *
      * @return one of ALLOW_STARTED, ALLOW_WAITING, ALLOW_DONE, ALLOW_REFUSED.
      */
-    public int requestAllow(int account, long dialogId) {
+    public synchronized int requestAllow(int account, long dialogId) {
         final Rule existing = ruleForAccount(account, dialogId);
         if (existing != null && existing.isBlock()) {
             return ALLOW_REFUSED;
@@ -541,17 +895,26 @@ public final class PuregramRules {
         if (self == 0 || dialogId == 0) {
             return ALLOW_REFUSED;
         }
-        ensureRequestsLoaded();
         final String key = requestKey(self, dialogId);
+        if ((existing != null && RULE_ALLOW.equals(existing.rule)) || PuregramLock.isUnlocked(key)) {
+            return ALLOW_DONE;
+        }
+        if (!PuregramLock.isTimerMode()) {
+            return ALLOW_PASSWORD_REQUIRED;
+        }
+        ensureRequestsLoaded();
         final Long asked = allowRequests.get(key);
         final long now = System.currentTimeMillis();
         if (asked == null) {
             allowRequests.put(key, now);
+            final String title = titleOf(account, dialogId);
+            allowRequestNames.put(key, TextUtils.isEmpty(title) ? identityOf(account, dialogId) : title);
             saveRequests();
             return ALLOW_STARTED;
         }
         if (now - asked >= PuregramLock.waitMs()) {
             allowRequests.remove(key);
+            allowRequestNames.remove(key);
             saveRequests();
             return apply(account, dialogId, RULE_ALLOW) ? ALLOW_DONE : ALLOW_REFUSED;
         }
@@ -559,7 +922,10 @@ public final class PuregramRules {
     }
 
     /** How long until this chat may be allowed; 0 when no wait is running. */
-    public long allowRemainingMs(int account, long dialogId) {
+    public synchronized long allowRemainingMs(int account, long dialogId) {
+        if (!PuregramLock.isTimerMode()) {
+            return 0L;
+        }
         final long self = UserConfig.getInstance(account).getClientUserId();
         if (self == 0 || dialogId == 0) {
             return 0;
@@ -573,21 +939,23 @@ public final class PuregramRules {
     }
 
     /** Drop a running wait, so the next attempt starts from zero. */
-    public boolean cancelAllowRequest(int account, long dialogId) {
+    public synchronized boolean cancelAllowRequest(int account, long dialogId) {
         final long self = UserConfig.getInstance(account).getClientUserId();
         if (self == 0) {
             return false;
         }
         ensureRequestsLoaded();
-        if (allowRequests.remove(requestKey(self, dialogId)) == null) {
+        final String key = requestKey(self, dialogId);
+        if (allowRequests.remove(key) == null) {
             return false;
         }
+        allowRequestNames.remove(key);
         saveRequests();
         return true;
     }
 
     /** Block a chat PERMANENTLY. Cannot be undone by any later call. */
-    public boolean block(int account, long dialogId) {
+    public synchronized boolean block(int account, long dialogId) {
         cancelAllowRequest(account, dialogId); // a block ends any wait on the chat
         return apply(account, dialogId, RULE_BLOCK);
     }
@@ -610,7 +978,18 @@ public final class PuregramRules {
             final java.util.Iterator<String> keys = stored.keys();
             while (keys.hasNext()) {
                 final String key = keys.next();
-                allowRequests.put(key, stored.optLong(key, 0L));
+                final long started = stored.optLong(key, 0L);
+                if (started <= 0) {
+                    continue;
+                }
+                allowRequests.put(key, started);
+            }
+            final JSONObject names = new JSONObject(prefs().getString(KEY_ALLOW_REQUEST_NAMES, "{}"));
+            for (String key : allowRequests.keySet()) {
+                final String name = names.optString(key, "");
+                if (!TextUtils.isEmpty(name)) {
+                    allowRequestNames.put(key, name);
+                }
             }
         } catch (Throwable ignored) {
         }
@@ -622,7 +1001,12 @@ public final class PuregramRules {
             for (Map.Entry<String, Long> entry : allowRequests.entrySet()) {
                 out.put(entry.getKey(), entry.getValue());
             }
-            prefs().edit().putString(KEY_ALLOW_REQUESTS, out.toString()).apply();
+            final JSONObject names = new JSONObject();
+            for (Map.Entry<String, String> entry : allowRequestNames.entrySet()) {
+                names.put(entry.getKey(), entry.getValue());
+            }
+            prefs().edit().putString(KEY_ALLOW_REQUESTS, out.toString())
+                    .putString(KEY_ALLOW_REQUEST_NAMES, names.toString()).apply();
         } catch (Throwable ignored) {
         }
     }
@@ -632,7 +1016,10 @@ public final class PuregramRules {
      * moment the chat is checked again, so the chat simply opens once it is due.
      * The common path is one map lookup and no I/O.
      */
-    private boolean completeAllowIfDue(int account, long dialogId) {
+    private synchronized boolean completeAllowIfDue(int account, long dialogId) {
+        if (!PuregramLock.isTimerMode()) {
+            return false;
+        }
         final long self = UserConfig.getInstance(account).getClientUserId();
         if (self == 0) {
             return false;
@@ -644,6 +1031,7 @@ public final class PuregramRules {
             return false;
         }
         allowRequests.remove(key);
+        allowRequestNames.remove(key);
         saveRequests();
         return apply(account, dialogId, RULE_ALLOW);
     }
@@ -680,7 +1068,7 @@ public final class PuregramRules {
     }
 
     /** Withdraw an allow (a tightening). Never touches a block. */
-    public boolean withdraw(int account, long dialogId) {
+    public synchronized boolean withdraw(int account, long dialogId) {
         long self = UserConfig.getInstance(account).getClientUserId();
         cancelAllowRequest(account, dialogId); // withdrawing ends any wait too
         // Withdrawing an allow puts the chat back behind the gate, so it has to
@@ -716,9 +1104,13 @@ public final class PuregramRules {
         return true;
     }
 
-    private boolean apply(int account, long dialogId, String rule) {
+    private synchronized boolean apply(int account, long dialogId, String rule) {
         final long self = UserConfig.getInstance(account).getClientUserId();
         if (self == 0 || dialogId == 0) {
+            return false;
+        }
+        final Rule existing = ruleFor(self, dialogId);
+        if (RULE_ALLOW.equals(rule) && existing != null && existing.isBlock()) {
             return false;
         }
         MessagesController mc = MessagesController.getInstance(account);
@@ -861,6 +1253,10 @@ public final class PuregramRules {
     }
 
     private void showBlockedDialog(int account, long dialogId) {
+        if (hidesPrivateDialog(account, dialogId)) {
+            toast(str(R.string.PuregramSafeHidden));
+            return;
+        }
         final LaunchActivity activity = LaunchActivity.instance;
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
             toast(str(R.string.PuregramUnavailableShort));
@@ -891,7 +1287,8 @@ public final class PuregramRules {
             return;
         }
 
-        body.append(str(R.string.PuregramGateExplain));
+        body.append(str(PuregramLock.isTimerMode()
+                ? R.string.PuregramGateExplain : R.string.PuregramTimerPasswordOnly));
         // A running wait is shown as a time, and the third button becomes an
         // explicit cancel: closing the dialog must not quietly reset the clock.
         final long waiting = allowRemainingMs(account, dialogId);
@@ -959,6 +1356,8 @@ public final class PuregramRules {
         } else if (result == ALLOW_WAITING) {
             toast(LocaleController.formatString(R.string.PuregramWaitRemaining,
                     formatWait(allowRemainingMs(account, dialogId))));
+        } else if (result == ALLOW_PASSWORD_REQUIRED) {
+            toast(str(R.string.PuregramTimerPasswordOnly));
         } else {
             toast(str(R.string.PuregramCannotUnblock));
         }
@@ -1098,48 +1497,84 @@ public final class PuregramRules {
      * run in order on the background queue; anything that will not resolve is
      * counted as failed rather than silently dropped.
      */
-    public void addByText(int account, String text, String rule,
-                          Utilities.Callback2<Integer, Integer> whenDone) {
+    public interface AddByTextResult {
+        void done(int applied, int waiting, int failed);
+    }
+
+    public void addByText(int account, long accountId, String text, String rule,
+                          boolean passwordAccepted, AddByTextResult whenDone) {
         final ArrayList<String> targets = parseTargets(text);
         Utilities.globalQueue.postRunnable(() -> {
-            int added = 0;
+            int applied = 0;
+            int waiting = 0;
             int failed = 0;
+            final java.util.HashSet<Long> seen = new java.util.HashSet<>();
             for (String target : targets) {
-                long dialogId = 0;
+                if (accountId == 0 || UserConfig.getInstance(account).getClientUserId() != accountId) {
+                    failed++;
+                    continue;
+                }
+                long dialogId;
                 try {
                     dialogId = Long.parseLong(target);
-                    // A pasted Bot-API channel id (-100…) means the same channel
-                    // as the plain negated form the clients enforce.
-                    if (dialogId < 0 && Math.abs(dialogId) >= BOT_API_CHANNEL_OFFSET) {
-                        dialogId = -(Math.abs(dialogId) - BOT_API_CHANNEL_OFFSET);
+                    if (dialogId == Long.MIN_VALUE) {
+                        failed++;
+                        continue;
+                    }
+                    if (dialogId < 0 && -dialogId >= BOT_API_CHANNEL_OFFSET) {
+                        dialogId = -(-dialogId - BOT_API_CHANNEL_OFFSET);
                     }
                 } catch (NumberFormatException notANumber) {
                     dialogId = resolveUsernameBlocking(account, target);
                 }
-                if (dialogId == 0) {
+                if (dialogId == 0 || UserConfig.getInstance(account).getClientUserId() != accountId) {
                     failed++;
                     continue;
                 }
-                if (applyOnUiThread(account, dialogId, rule)) {
-                    added++;
+                if (!seen.add(dialogId)) {
+                    continue;
+                }
+                final int outcome = applyPastedTarget(account, accountId, dialogId, rule, passwordAccepted);
+                if (outcome == ALLOW_DONE) {
+                    applied++;
+                } else if (outcome == ALLOW_STARTED || outcome == ALLOW_WAITING) {
+                    waiting++;
                 } else {
-                    failed++; // already blocked; the ratchet refuses to reopen it
+                    failed++;
                 }
             }
-            final int a = added;
-            final int f = failed;
+            final int a = applied, w = waiting, f = failed;
             if (whenDone != null) {
-                AndroidUtilities.runOnUIThread(() -> whenDone.run(a, f));
+                AndroidUtilities.runOnUIThread(() -> whenDone.done(a, w, f));
             }
         });
     }
 
-    private boolean applyOnUiThread(int account, long dialogId, String rule) {
-        if (RULE_BLOCK.equals(rule)) {
-            return block(account, dialogId);
+    private synchronized int applyPastedTarget(int account, long accountId, long dialogId,
+                                               String rule, boolean passwordAccepted) {
+        if (UserConfig.getInstance(account).getClientUserId() != accountId) {
+            return ALLOW_REFUSED;
         }
-        // A pasted "allow all" starts each chat's wait, exactly like the dialog.
-        return requestAllow(account, dialogId) != ALLOW_REFUSED;
+        if (RULE_BLOCK.equals(rule)) {
+            return block(account, dialogId) ? ALLOW_DONE : ALLOW_REFUSED;
+        }
+        if (!RULE_ALLOW.equals(rule)) {
+            return ALLOW_REFUSED;
+        }
+        final Rule existing = ruleForAccount(account, dialogId);
+        if (existing != null && existing.isBlock()) {
+            return ALLOW_REFUSED;
+        }
+        if (!PuregramLock.isEnabled() || passwordAccepted) {
+            cancelAllowRequest(account, dialogId);
+            return apply(account, dialogId, RULE_ALLOW) ? ALLOW_DONE : ALLOW_REFUSED;
+        }
+        if (!PuregramLock.isTimerMode()) {
+            // Timer mode is off: no countdown can start, so the password is the
+            // only route to an allow. Nothing is written here.
+            return ALLOW_PASSWORD_REQUIRED;
+        }
+        return requestAllow(account, dialogId);
     }
 
     /** Resolve @username -> dialog id, blocking the calling background thread. */
@@ -1366,10 +1801,12 @@ public final class PuregramRules {
             }
             String erasure = json.isNull("erasure_effective_at")
                     ? null : json.optString("erasure_effective_at", null);
-            Map<Long, Snapshot> next = copyAccounts();
-            next.put(tgUserId, new Snapshot(json.optInt("version", 0), rules, erasure));
-            byAccount = next;
-            saveCache();
+            synchronized (this) {
+                Map<Long, Snapshot> next = copyAccounts();
+                next.put(tgUserId, new Snapshot(json.optInt("version", 0), rules, erasure));
+                byAccount = next;
+                saveCache();
+            }
             notifyDialogsChanged();
             return true;
         } catch (Throwable ignored) {

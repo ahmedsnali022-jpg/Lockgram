@@ -2807,6 +2807,11 @@ public class MessagesStorage extends BaseController {
                 getUsersInternal(usersToLoad, users, true);
                 for (int a = 0, N = users.size(); a < N; a++) {
                     TLRPC.User user = users.get(a);
+                    if (PuregramRules.hidesPrivateUser(currentAccount, user.id)) {
+                        dialogsWithUnread.remove(user.id);
+                        dialogsWithMentions.remove(user.id);
+                        continue;
+                    }
                     boolean muted = getMessagesController().isDialogMuted(user.id, 0);
                     int idx1 = dialogsByFolders.get(user.id);
                     int idx2 = muted ? 1 : 0;
@@ -2843,6 +2848,11 @@ public class MessagesStorage extends BaseController {
                             continue;
                         }
                         long did = DialogObject.makeEncryptedDialogId(encryptedChat.id);
+                        if (PuregramRules.hidesPrivateUser(currentAccount, user.id)) {
+                            dialogsWithUnread.remove(did);
+                            dialogsWithMentions.remove(did);
+                            continue;
+                        }
                         boolean muted = getMessagesController().isDialogMuted(did, 0);
                         int idx1 = dialogsByFolders.get(did);
                         int idx2 = muted ? 1 : 0;
@@ -6091,6 +6101,11 @@ public class MessagesStorage extends BaseController {
             getUsersInternal(usersToLoad, users);
             for (int a = 0, N = users.size(); a < N; a++) {
                 TLRPC.User user = users.get(a);
+                if (PuregramRules.hidesPrivateUser(currentAccount, user.id)) {
+                    dialogsWithUnread.remove(user.id);
+                    dialogsWithMentions.remove(user.id);
+                    continue;
+                }
                 boolean muted = getMessagesController().isDialogMuted(user.id, 0);
                 Integer folderId = dialogsByFolders.get(user.id);
                 int idx1 = folderId == null || folderId < 0 || folderId > 1 ? 0 : folderId;
@@ -6128,6 +6143,11 @@ public class MessagesStorage extends BaseController {
                         continue;
                     }
                     long did = DialogObject.makeEncryptedDialogId(encryptedChat.id);
+                    if (PuregramRules.hidesPrivateUser(currentAccount, user.id)) {
+                        dialogsWithUnread.remove(did);
+                        dialogsWithMentions.remove(did);
+                        continue;
+                    }
                     boolean muted = getMessagesController().isDialogMuted(did, 0);
                     Integer folderId = dialogsByFolders.get(did);
                     int idx1 = folderId == null || folderId < 0 || folderId > 1 ? 0 : folderId;

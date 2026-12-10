@@ -1668,6 +1668,10 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     public boolean retrySendMessage(MessageObject messageObject, boolean unsent, long payStars) {
+        if (!unsent && PuregramRules.forbidsPrivateSend(currentAccount, messageObject.getDialogId())) {
+            PuregramRules.showChildSendBlocked();
+            return false;
+        }
         if (messageObject.getId() >= 0) {
             if (messageObject.isEditing()) {
                 editMessage(messageObject, null, null, null, null, null, null, true, messageObject.hasMediaSpoilers(), messageObject);
@@ -2042,6 +2046,10 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         long monoForumPeerId,
         MessageSuggestionParams suggestionParams
     ) {
+        if (PuregramRules.forbidsPrivateSend(currentAccount, peer)) {
+            PuregramRules.showChildSendBlocked();
+            return 0;
+        }
         if (messages == null || messages.isEmpty()) {
             return 0;
         }
@@ -4038,6 +4046,11 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     public void sendMessage(SendMessageParams sendMessageParams) {
+        if (sendMessageParams.retryMessageObject == null
+                && PuregramRules.forbidsPrivateSend(currentAccount, sendMessageParams.peer)) {
+            PuregramRules.showChildSendBlocked();
+            return;
+        }
         String message = sendMessageParams.message;
         String caption = sendMessageParams.caption;
         TLRPC.MessageMedia location = sendMessageParams.location;

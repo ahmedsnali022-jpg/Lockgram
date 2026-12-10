@@ -2581,15 +2581,18 @@ public class ChatActivity extends BaseFragment implements
         final long userId = arguments.getLong("user_id", 0);
         final int encId = arguments.getInt("enc_id", 0);
 
-        // Puregram: UNIVERSAL policy gate (POLICY_SPEC.md §3). Every entry path —
-        // t.me links, @usernames, search results, forwards, notifications, deep
-        // links — ends here. Private chats, groups and secret chats always open;
-        // channels/bots follow the global list; restricted peers are refused.
-        // Returning false means the chat screen is never created.
+        // Check local policy before showing the chat, including from a deep link.
+        final long puregramDialogId = encId != 0 ? DialogObject.makeEncryptedDialogId(encId)
+                : userId != 0 ? userId : -chatId;
+        if (org.telegram.messenger.PuregramRules.forbidsPrivateSend(currentAccount, puregramDialogId)
+                && getMessagesController().dialogs_dict.get(puregramDialogId) == null) {
+            org.telegram.messenger.PuregramRules.showChildSendBlocked();
+            return false;
+        }
         final boolean puregramCanOpen = encId != 0
-                || org.telegram.messenger.PuregramRules.getInstance().canOpen(currentAccount, userId, chatId);
+                ? !org.telegram.messenger.PuregramRules.hidesPrivateDialog(currentAccount, puregramDialogId)
+                : org.telegram.messenger.PuregramRules.getInstance().canOpen(currentAccount, userId, chatId);
         if (!puregramCanOpen) {
-            final long puregramDialogId = userId != 0 ? userId : -chatId;
             org.telegram.messenger.PuregramRules.getInstance()
                     .notifyBlocked(currentAccount, puregramDialogId);
             return false;
@@ -22212,6 +22215,10 @@ public class ChatActivity extends BaseFragment implements
                 }
             }
         } else if (id == NotificationCenter.contactsDidLoad) {
+            if (org.telegram.messenger.PuregramRules.hidesPrivateDialog(currentAccount, dialog_id)) {
+                finishFragment();
+                return;
+            }
             updateTopPanel(true);
             if (!isThreadChat() && avatarContainer != null) {
                 avatarContainer.updateSubtitle();

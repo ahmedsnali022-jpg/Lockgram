@@ -6883,6 +6883,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onResume() {
         super.onResume();
+        if (org.telegram.messenger.PuregramLock.hidesNonContactInbox()) {
+            getMessagesController().sortDialogs(null);
+        }
         if (dialogStoriesCell != null) {
             dialogStoriesCell.onResume();
         }
@@ -11386,6 +11389,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private boolean checkCanWrite(final long dialogId) {
+        if (org.telegram.messenger.PuregramRules.forbidsPrivateSend(currentAccount, dialogId)) {
+            org.telegram.messenger.PuregramRules.showChildSendBlocked();
+            return false;
+        }
         if (initialDialogsType == DIALOGS_TYPE_BOT_REQUEST_PEER || initialDialogsType == DIALOGS_TYPE_BOT_SELECT_VERIFY) {
             return true;
         }

@@ -114,6 +114,7 @@ public class FilteredSearchView extends FrameLayout implements NotificationCente
 
     private int columnsCount = 3;
     private int nextSearchRate;
+    private MessageObject safeModeSearchCursor;
     String lastMessagesSearchString;
     String lastSearchFilterQueryString;
 
@@ -644,8 +645,8 @@ public class FilteredSearchView extends FrameLayout implements NotificationCente
                 if (maxDate > 0) {
                     req.max_date = (int) (maxDate / 1000);
                 }
-                if (filterAndQueryIsSame && finalQuery.equals(lastMessagesSearchString) && !messages.isEmpty()) {
-                    MessageObject lastMessage = messages.get(messages.size() - 1);
+                if (filterAndQueryIsSame && finalQuery.equals(lastMessagesSearchString) && safeModeSearchCursor != null) {
+                    MessageObject lastMessage = safeModeSearchCursor;
                     req.offset_id = lastMessage.getId();
                 } else {
                     req.offset_id = 0;
@@ -669,8 +670,8 @@ public class FilteredSearchView extends FrameLayout implements NotificationCente
                 if (maxDate > 0) {
                     req.max_date = (int) (maxDate / 1000);
                 }
-                if (filterAndQueryIsSame && finalQuery.equals(lastMessagesSearchString) && !messages.isEmpty()) {
-                    MessageObject lastMessage = messages.get(messages.size() - 1);
+                if (filterAndQueryIsSame && finalQuery.equals(lastMessagesSearchString) && safeModeSearchCursor != null) {
+                    MessageObject lastMessage = safeModeSearchCursor;
                     req.offset_id = lastMessage.getId();
                     req.offset_rate = nextSearchRate;
                     long id = MessageObject.getPeerId(lastMessage.messageOwner.peer_id);
@@ -720,6 +721,7 @@ public class FilteredSearchView extends FrameLayout implements NotificationCente
 
                     TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
                     nextSearchRate = res.next_rate;
+                    safeModeSearchCursor = messageObjects.isEmpty() ? null : messageObjects.get(messageObjects.size() - 1);
                     MessagesStorage.getInstance(currentAccount).putUsersAndChats(res.users, res.chats, true, true);
                     MessagesController.getInstance(currentAccount).putUsers(res.users, false);
                     MessagesController.getInstance(currentAccount).putChats(res.chats, false);
@@ -734,6 +736,9 @@ public class FilteredSearchView extends FrameLayout implements NotificationCente
                     int n = messageObjects.size();
                     for (int i = 0; i < n; i++) {
                         MessageObject messageObject = messageObjects.get(i);
+                        if (org.telegram.messenger.PuregramRules.hidesPrivateDialog(currentAccount, messageObject.getDialogId())) {
+                            continue;
+                        }
                         ArrayList<MessageObject> messageObjectsByDate = sectionArrays.get(messageObject.monthKey);
                         if (messageObjectsByDate == null) {
                             messageObjectsByDate = new ArrayList<>();
@@ -751,7 +756,8 @@ public class FilteredSearchView extends FrameLayout implements NotificationCente
                     if (messages.size() > totalCount) {
                         totalCount = messages.size();
                     }
-                    endReached = messages.size() >= totalCount;
+                    endReached = (org.telegram.messenger.PuregramLock.hidesNonContactInbox() && messageObjects.size() < 20)
+                            || messages.size() >= totalCount;
 
                     if (messages.isEmpty()) {
                         if (currentSearchFilter != null) {

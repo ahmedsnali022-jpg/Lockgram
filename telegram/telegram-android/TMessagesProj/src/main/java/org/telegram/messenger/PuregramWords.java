@@ -66,6 +66,47 @@ public final class PuregramWords {
             {"horny", "horny", "cachondo", "azgın", "похотливый", "شهواني"},
     };
 
+    // New built-in terms are explicit, whole-token entries. Do not expand short
+    // slang into guessed translations or use emoji alone: a match is permanent.
+    private static final String[] EXTRA_DEFAULT_WORDS = {
+            "سكسات", "السكسات", "اباحيات", "اباحيه", "بورنوجرافي", "شراميط",
+            "قحاب", "دعاره", "خلاعه", "بورنوغرافيا", "بورنوغرافي",
+            "seكس", "sكس", "sharmouta", "sharmoota", "sharmout", "sharameet",
+            "sharmu6a", "2a7ba", "qa7ba", "ga7ba", "9a7ba", "qa7bah",
+            "sexx", "sexxx", "s3xx", "pr0n", "pronhub", "pοrn", "роrn",
+            "pornclips", "xxxclips",
+    };
+
+    private static final String[] EXTRA_ADULT_WORDS = {
+            "g0oning", "gooning", "nsfwchat", "nsfwclips", "nsfwleaks",
+            "onlyfansleaks", "fanslyleaks", "jerkoff", "fap", "fapping",
+            "lewd", "lewdpics", "lewdvideos", "hentaiart", "hentaimanga", "ecchianime",
+            "s3xchat", "s3xting", "sexleaks", "nudeleaks", "nudeswap", "nudeswaps",
+            "dickpics", "boobjob", "rimjob", "facesitting", "footfetish",
+            "ايروتيك", "ممحون", "ممحونه", "محانين", "نيكات",
+            "نودز", "نيودز", "اونليفانز", "اونليفان", "سكستنج", "مشتهيه", "مشتهي",
+            "ma7noun", "ma7noon", "ma7noona", "m7noon", "neek", "n33k", "noudz",
+    };
+
+    private static final String[] EXTRA_DEFAULT_PHRASES = {
+            "افلام للكبار فقط", "فيديوهات اباحية", "سكس مصري", "سكس خليجي", "سكس شامي",
+            "مقاطع جنسية صريحة", "جروب سكس", "قناة سكس", "s3x clips", "xxx videos",
+    };
+
+    private static final String[] EXTRA_ADULT_PHRASES = {
+            "تبادل النودز", "تبادل صور عري", "جروبات نودز", "نودز بنات", "مقاطع للكبار فقط",
+            "تسريبات اونلي فانز", "تسريبات اونلي فان", "جروب للكبار فقط",
+            "only fans leaks", "nsfw clips", "nsfw leaks", "nude swap",
+            "nudes exchange", "lewd pics", "gooning clips", "hentai uncensored",
+    };
+
+    // Handle a few literal emoji substitutions inside otherwise explicit words.
+    // These do not match an emoji used on its own or embedded in an ordinary word.
+    private static final java.util.regex.Pattern CODED_DEFAULT = java.util.regex.Pattern.compile(
+            "(?<![\\p{L}\\p{N}])(?:p🔞rn|s❌x|س🔞س)(?![\\p{L}\\p{N}])");
+    private static final java.util.regex.Pattern CODED_ADULT = java.util.regex.Pattern.compile(
+            "(?<![\\p{L}\\p{N}])(?:n🍑des|onl🔞fans)(?![\\p{L}\\p{N}])");
+
     /** Arabic prefixes that glue onto a word; each is tried as its own variant. */
     private static final String[] ARABIC_PREFIXES = {
             "", "ال", "و", "وال", "بال", "لل", "ب", "ف", "ك", "لل",
@@ -140,6 +181,71 @@ public final class PuregramWords {
         return out;
     }
 
+    private static final Set<String> EXTRA_DEFAULT_EXACT = exactTokens(EXTRA_DEFAULT_WORDS);
+    private static final Set<String> EXTRA_ADULT_EXACT = exactTokens(EXTRA_ADULT_WORDS);
+    private static final String[] EXTRA_DEFAULT_PHRASES_FOLDED = foldAll(EXTRA_DEFAULT_PHRASES);
+    private static final String[] EXTRA_ADULT_PHRASES_FOLDED = foldAll(EXTRA_ADULT_PHRASES);
+
+    private static Set<String> exactTokens(String[] words) {
+        final Set<String> out = new HashSet<>();
+        for (String word : words) {
+            for (String candidate : withPrefixes(normalize(word))) {
+                out.add(candidate);
+            }
+            for (String candidate : withPrefixes(normalize(fold(word)))) {
+                out.add(candidate);
+            }
+        }
+        return out;
+    }
+
+    private static boolean extraHit(Set<String> tokens, String title, Set<String> exact,
+                                    String[] phrases, java.util.regex.Pattern coded) {
+        for (String token : tokens) {
+            if (exact.contains(token)) {
+                return true;
+            }
+        }
+        // Keep an unfolded path for Arabizi digits such as 7 and 9.
+        for (String token : normalize(title).split(" ")) {
+            if (exact.contains(token)) {
+                return true;
+            }
+        }
+        final String folded = " " + normalize(fold(title)) + " ";
+        for (String phrase : phrases) {
+            if (folded.contains(" " + phrase + " ")) {
+                return true;
+            }
+        }
+        return coded.matcher(title.toLowerCase(Locale.ROOT).replace("\uFE0F", "")).find();
+    }
+
+    public static boolean isExtraBuiltInForm(String word) {
+        if (word == null) {
+            return false;
+        }
+        final String raw = normalize(word);
+        final String folded = normalize(fold(word));
+        if (EXTRA_DEFAULT_EXACT.contains(raw) || EXTRA_DEFAULT_EXACT.contains(folded)
+                || EXTRA_ADULT_EXACT.contains(raw) || EXTRA_ADULT_EXACT.contains(folded)
+                || CODED_DEFAULT.matcher(word.toLowerCase(Locale.ROOT).replace("\uFE0F", "")).matches()
+                || CODED_ADULT.matcher(word.toLowerCase(Locale.ROOT).replace("\uFE0F", "")).matches()) {
+            return true;
+        }
+        for (String phrase : EXTRA_DEFAULT_PHRASES_FOLDED) {
+            if (phrase.equals(folded)) {
+                return true;
+            }
+        }
+        for (String phrase : EXTRA_ADULT_PHRASES_FOLDED) {
+            if (phrase.equals(folded)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private PuregramWords() {
     }
 
@@ -169,7 +275,13 @@ public final class PuregramWords {
         if (tokens.isEmpty()) {
             return false;
         }
-        if (adult && adultHit(tokens, adultExcluded)) {
+        if (extraHit(tokens, title, EXTRA_DEFAULT_EXACT, EXTRA_DEFAULT_PHRASES_FOLDED,
+                CODED_DEFAULT)) {
+            return true;
+        }
+        if (adult && (adultHit(tokens, adultExcluded)
+                || extraHit(tokens, title, EXTRA_ADULT_EXACT, EXTRA_ADULT_PHRASES_FOLDED,
+                        CODED_ADULT))) {
             return true;
         }
         if (words == null || words.isEmpty()) {

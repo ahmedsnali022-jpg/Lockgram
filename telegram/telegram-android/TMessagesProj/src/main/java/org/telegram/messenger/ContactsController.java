@@ -552,6 +552,9 @@ public class ContactsController extends BaseController {
                     contactsByPhone.clear();
                     contactsByShortPhone.clear();
                     getNotificationCenter().postNotificationName(NotificationCenter.contactsDidLoad);
+                    if (PuregramLock.isSafeMode() || PuregramLock.isChildMode()) {
+                        PuregramRules.refreshSafeModeAccount(currentAccount);
+                    }
                     loadContacts(false, 0);
                     runnable.run();
                 });
@@ -1338,6 +1341,9 @@ public class ContactsController extends BaseController {
                                 mergePhonebookAndTelegramContacts(phoneBookSectionsDictFinal, phoneBookSectionsArrayFinal, phoneBookByShortPhonesFinal);
                                 updateUnregisteredContacts();
                                 getNotificationCenter().postNotificationName(NotificationCenter.contactsDidLoad);
+                                if (PuregramLock.isSafeMode() || PuregramLock.isChildMode()) {
+                                    PuregramRules.refreshSafeModeAccount(currentAccount);
+                                }
                                 getNotificationCenter().postNotificationName(NotificationCenter.contactsImported);
                             });
                         });
@@ -1450,6 +1456,9 @@ public class ContactsController extends BaseController {
                             mergePhonebookAndTelegramContacts(phoneBookSectionsDictFinal, phoneBookSectionsArrayFinal, phoneBookByShortPhonesFinal);
                             updateUnregisteredContacts();
                             getNotificationCenter().postNotificationName(NotificationCenter.contactsDidLoad);
+                            if (PuregramLock.isSafeMode() || PuregramLock.isChildMode()) {
+                                PuregramRules.refreshSafeModeAccount(currentAccount);
+                            }
                             getNotificationCenter().postNotificationName(NotificationCenter.contactsImported);
                         });
                     });
@@ -1537,6 +1546,9 @@ public class ContactsController extends BaseController {
                                 loadingContacts = false;
                             }
                             getNotificationCenter().postNotificationName(NotificationCenter.contactsDidLoad);
+                            if (PuregramLock.isSafeMode() || PuregramLock.isChildMode()) {
+                                PuregramRules.refreshSafeModeAccount(currentAccount);
+                            }
                         });
                         if (BuildVars.LOGS_ENABLED) {
                             FileLog.d("load contacts don't change");
@@ -1592,6 +1604,9 @@ public class ContactsController extends BaseController {
                         AndroidUtilities.runOnUIThread(() -> {
                             doneLoadingContacts = true;
                             getNotificationCenter().postNotificationName(NotificationCenter.contactsDidLoad);
+                            if (PuregramLock.isSafeMode() || PuregramLock.isChildMode()) {
+                                PuregramRules.refreshSafeModeAccount(currentAccount);
+                            }
                         });
                         return;
                     }
@@ -1732,6 +1747,9 @@ public class ContactsController extends BaseController {
                     updateUnregisteredContacts();
 
                     getNotificationCenter().postNotificationName(NotificationCenter.contactsDidLoad);
+                    if (PuregramLock.isSafeMode() || PuregramLock.isChildMode()) {
+                        PuregramRules.refreshSafeModeAccount(currentAccount);
+                    }
 
                     if (from != 1 && !isEmpty) {
                         saveContactsLoadTime();
@@ -2193,6 +2211,9 @@ public class ContactsController extends BaseController {
                 performSyncPhoneBook(getContactsCopy(contactsBook), false, false, false, false, true, false);
                 buildContactsSectionsArrays(!newContacts.isEmpty());
                 getNotificationCenter().postNotificationName(NotificationCenter.contactsDidLoad);
+                if (PuregramLock.isSafeMode() || PuregramLock.isChildMode()) {
+                    PuregramRules.refreshSafeModeAccount(currentAccount);
+                }
             });
         }
     }
@@ -2473,6 +2494,9 @@ public class ContactsController extends BaseController {
                     mergePhonebookAndTelegramContacts(phoneBookSectionsDict, phoneBookSectionsArray, phoneBookByShortPhones, false);
                 }
                 getNotificationCenter().postNotificationName(NotificationCenter.contactsDidLoad);
+                if (PuregramLock.isSafeMode() || PuregramLock.isChildMode()) {
+                    PuregramRules.refreshSafeModeAccount(currentAccount);
+                }
             });
         }, ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagCanCompress);
     }
@@ -2497,6 +2521,9 @@ public class ContactsController extends BaseController {
         buildContactsSectionsArrays(false);
         getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME);
         getNotificationCenter().postNotificationName(NotificationCenter.contactsDidLoad);
+        if (PuregramLock.isSafeMode() || PuregramLock.isChildMode()) {
+            PuregramRules.refreshSafeModeAccount(currentAccount);
+        }
 
         Bulletin.SimpleLayout layout = new Bulletin.SimpleLayout(context, fragment.getResourceProvider());
         layout.setTimer();
@@ -2514,6 +2541,9 @@ public class ContactsController extends BaseController {
             buildContactsSectionsArrays(true);
             getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME);
             getNotificationCenter().postNotificationName(NotificationCenter.contactsDidLoad);
+            if (PuregramLock.isSafeMode() || PuregramLock.isChildMode()) {
+                PuregramRules.refreshSafeModeAccount(currentAccount);
+            }
         });
         undoButton.setDelayedAction(() -> {
             deleteContact(users, false);
@@ -2583,6 +2613,9 @@ public class ContactsController extends BaseController {
                 }
                 getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME);
                 getNotificationCenter().postNotificationName(NotificationCenter.contactsDidLoad);
+                if (PuregramLock.isSafeMode() || PuregramLock.isChildMode()) {
+                    PuregramRules.refreshSafeModeAccount(currentAccount);
+                }
                 if (showBulletin) {
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, LocaleController.formatString("DeletedFromYourContacts", R.string.DeletedFromYourContacts, userName));
                 }

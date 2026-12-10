@@ -50,7 +50,14 @@ public class PuregramControlActivity extends BaseFragment {
     private TextSettingsCell waitCell;
     private TextSettingsCell wordsCell;
     private TextCheckCell adultCell;
-    private TextSettingsCell adultFormsCell;
+    private TextSettingsCell chatsCell;
+    private TextCheckCell timerModeCell;
+    private TextSettingsCell timerModeStatus;
+    private TextCheckCell childModeCell;
+    private TextSettingsCell childModeStatus;
+    private TextCheckCell safeModeCell;
+    private TextSettingsCell safeModeStatus;
+    private final Runnable refreshSafeModeStatus = this::refresh;
 
     private boolean built;
 
@@ -78,7 +85,8 @@ public class PuregramControlActivity extends BaseFragment {
         frameLayout = (FrameLayout) fragmentView;
         frameLayout.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray));
 
-        if (PuregramLock.isEnabled() && PuregramLock.hasPassword()) {
+        if ((PuregramLock.isEnabled() || PuregramLock.isSafeMode() || PuregramLock.isChildMode())
+                && PuregramLock.hasPassword()) {
             // The screen is the lock's own door: no password, no settings.
             PuregramLock.promptPassword(getParentActivity(), accepted -> {
                 if (accepted) {
@@ -130,6 +138,81 @@ public class PuregramControlActivity extends BaseFragment {
         waitCell.setOnClickListener(v -> onWaitClicked());
         add(waitCell);
 
+        final HeaderCell safeHeader = new HeaderCell(getParentActivity());
+        safeHeader.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+        safeHeader.setText(PuregramRules.str(R.string.PuregramSafeMode));
+        add(safeHeader);
+
+        safeModeCell = new TextCheckCell(getParentActivity());
+        safeModeCell.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+        safeModeCell.setTextAndCheck(PuregramRules.str(R.string.PuregramSafeSwitch),
+                PuregramLock.isSafeMode(), true);
+        safeModeCell.setOnClickListener(v -> onSafeModeClicked());
+        add(safeModeCell);
+
+        safeModeStatus = new TextSettingsCell(getParentActivity());
+        safeModeStatus.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+        safeModeStatus.setOnClickListener(v -> {
+            PuregramLock.cancelSafeOffRequest();
+            refresh();
+        });
+        add(safeModeStatus);
+
+        final TextInfoPrivacyCell safeInfo = new TextInfoPrivacyCell(getParentActivity());
+        safeInfo.setText(PuregramRules.str(R.string.PuregramSafeInfo));
+        add(safeInfo);
+        refresh();
+
+        final HeaderCell childHeader = new HeaderCell(getParentActivity());
+        childHeader.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+        childHeader.setText(PuregramRules.str(R.string.PuregramChildMode));
+        add(childHeader);
+
+        childModeCell = new TextCheckCell(getParentActivity());
+        childModeCell.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+        childModeCell.setTextAndCheck(PuregramRules.str(R.string.PuregramChildSwitch),
+                PuregramLock.isChildMode(), true);
+        childModeCell.setOnClickListener(v -> onChildModeClicked());
+        add(childModeCell);
+
+        childModeStatus = new TextSettingsCell(getParentActivity());
+        childModeStatus.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+        childModeStatus.setOnClickListener(v -> {
+            PuregramLock.cancelChildOffRequest();
+            refresh();
+        });
+        add(childModeStatus);
+
+        final TextInfoPrivacyCell childInfo = new TextInfoPrivacyCell(getParentActivity());
+        childInfo.setText(PuregramRules.str(R.string.PuregramChildInfo));
+        add(childInfo);
+        refresh();
+
+        final HeaderCell timerHeader = new HeaderCell(getParentActivity());
+        timerHeader.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+        timerHeader.setText(PuregramRules.str(R.string.PuregramTimerMode));
+        add(timerHeader);
+
+        timerModeCell = new TextCheckCell(getParentActivity());
+        timerModeCell.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+        timerModeCell.setTextAndCheck(PuregramRules.str(R.string.PuregramTimerSwitch),
+                PuregramLock.isTimerMode(), true);
+        timerModeCell.setOnClickListener(v -> onTimerModeClicked());
+        add(timerModeCell);
+
+        timerModeStatus = new TextSettingsCell(getParentActivity());
+        timerModeStatus.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+        timerModeStatus.setOnClickListener(v -> {
+            PuregramLock.cancelTimerOnRequest();
+            refresh();
+        });
+        add(timerModeStatus);
+
+        final TextInfoPrivacyCell timerInfo = new TextInfoPrivacyCell(getParentActivity());
+        timerInfo.setText(PuregramRules.str(R.string.PuregramTimerInfo));
+        add(timerInfo);
+        refresh();
+
         final HeaderCell wordsHeader = new HeaderCell(getParentActivity());
         wordsHeader.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
         wordsHeader.setText(PuregramRules.str(R.string.PuregramControlWords));
@@ -138,7 +221,7 @@ public class PuregramControlActivity extends BaseFragment {
         wordsCell = new TextSettingsCell(getParentActivity());
         wordsCell.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
         wordsCell.setTextAndValue(PuregramRules.str(R.string.PuregramControlWordsEdit),
-                String.valueOf(PuregramLock.words().size()), true);
+                String.valueOf(visibleCustomWords().size()), true);
         wordsCell.setOnClickListener(v -> onWordsClicked());
         add(wordsCell);
 
@@ -153,16 +236,24 @@ public class PuregramControlActivity extends BaseFragment {
         adultCell.setOnClickListener(v -> onAdultClicked());
         add(adultCell);
 
-        adultFormsCell = new TextSettingsCell(getParentActivity());
-        adultFormsCell.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-        adultFormsCell.setTextAndValue(PuregramRules.str(R.string.PuregramControlAdultForms),
-                adultFormsLabel(), true);
-        adultFormsCell.setOnClickListener(v -> onAdultFormsClicked());
-        add(adultFormsCell);
-
         final TextInfoPrivacyCell adultInfo = new TextInfoPrivacyCell(getParentActivity());
         adultInfo.setText(PuregramRules.str(R.string.PuregramControlAdultInfo));
         add(adultInfo);
+
+        final HeaderCell chatsHeader = new HeaderCell(getParentActivity());
+        chatsHeader.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+        chatsHeader.setText(PuregramRules.str(R.string.PuregramChatsHeader));
+        add(chatsHeader);
+
+        chatsCell = new TextSettingsCell(getParentActivity());
+        chatsCell.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+        chatsCell.setTextAndValue(PuregramRules.str(R.string.PuregramChatsRow), chatsLabel(), true);
+        chatsCell.setOnClickListener(v -> presentFragment(new PuregramChatsActivity()));
+        add(chatsCell);
+
+        final TextInfoPrivacyCell chatsInfo = new TextInfoPrivacyCell(getParentActivity());
+        chatsInfo.setText(PuregramRules.str(R.string.PuregramChatsInfo));
+        add(chatsInfo);
 
         final ScrollView scroll = new ScrollView(getParentActivity());
         scroll.addView(content, new ScrollView.LayoutParams(
@@ -176,7 +267,37 @@ public class PuregramControlActivity extends BaseFragment {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
+    @Override
+    public void onResume() {
+        super.onResume();
+        refresh();
+    }
+
+    @Override
+    public void onPause() {
+        AndroidUtilities.cancelRunOnUIThread(refreshSafeModeStatus);
+        super.onPause();
+    }
+
+    @Override
+    public void onFragmentDestroy() {
+        AndroidUtilities.cancelRunOnUIThread(refreshSafeModeStatus);
+        super.onFragmentDestroy();
+    }
+
     private void refresh() {
+        AndroidUtilities.cancelRunOnUIThread(refreshSafeModeStatus);
+        final long safeLeft = updateModeStatus(safeModeCell, safeModeStatus,
+                PuregramLock.isSafeMode(), PuregramLock.hasSafeOffRequest(), PuregramLock.safeOffRemainingMs(), false);
+        final long childLeft = updateModeStatus(childModeCell, childModeStatus,
+                PuregramLock.isChildMode(), PuregramLock.hasChildOffRequest(), PuregramLock.childOffRemainingMs(), false);
+        final long timerLeft = updateModeStatus(timerModeCell, timerModeStatus,
+                PuregramLock.isTimerMode(), PuregramLock.hasTimerOnRequest(), PuregramLock.timerOnRemainingMs(),
+                true);
+        final long next = Math.min(timerLeft, Math.min(safeLeft, childLeft));
+        if (next != Long.MAX_VALUE && !isPaused()) {
+            AndroidUtilities.runOnUIThread(refreshSafeModeStatus, Math.min(60_000L, next));
+        }
         if (lockCell != null) {
             lockCell.setChecked(PuregramLock.isEnabled());
         }
@@ -193,21 +314,43 @@ public class PuregramControlActivity extends BaseFragment {
         }
         if (wordsCell != null) {
             wordsCell.setTextAndValue(PuregramRules.str(R.string.PuregramControlWordsEdit),
-                    String.valueOf(PuregramLock.words().size()), true);
+                    String.valueOf(visibleCustomWords().size()), true);
         }
         if (adultCell != null) {
             adultCell.setChecked(PuregramLock.adultFilter());
         }
-        if (adultFormsCell != null) {
-            adultFormsCell.setTextAndValue(PuregramRules.str(R.string.PuregramControlAdultForms),
-                    adultFormsLabel(), true);
+        if (chatsCell != null) {
+            chatsCell.setTextAndValue(PuregramRules.str(R.string.PuregramChatsRow), chatsLabel(), true);
         }
     }
 
-    /** How many pack forms are still blocking: everything he has not unticked. */
-    private String adultFormsLabel() {
-        final int left = Math.max(0, PuregramWords.adultFormCount() - PuregramLock.adultExcluded().size());
-        return String.valueOf(left);
+    /** "3 of 12 approved" — read-only, and never starts a wait. */
+    private String chatsLabel() {
+        final ArrayList<PuregramRules.ChatEntry> chats =
+                PuregramRules.getInstance().lockableChats(currentAccount);
+        int approved = 0;
+        for (PuregramRules.ChatEntry chat : chats) {
+            if (chat.approved) {
+                approved++;
+            }
+        }
+        return LocaleController.formatString(R.string.PuregramChatsCount, approved, chats.size());
+    }
+
+    private long updateModeStatus(TextCheckCell cell, TextSettingsCell status,
+            boolean enabled, boolean requested, long left, boolean turningOn) {
+        if (cell == null || status == null) {
+            return Long.MAX_VALUE;
+        }
+        cell.setChecked(enabled);
+        final boolean pending = requested && (turningOn ? !enabled : enabled);
+        status.setVisibility(pending ? View.VISIBLE : View.GONE);
+        if (pending) {
+            status.setTextAndValue(PuregramRules.str(R.string.PuregramWaitCancel),
+                    left == 0 ? PuregramRules.str(turningOn ? R.string.PuregramTimerReady : R.string.PuregramSafeReady)
+                            : PuregramRules.formatWait(left), true);
+        }
+        return pending && left > 0 ? left : Long.MAX_VALUE;
     }
 
     private String waitLabel() {
@@ -256,6 +399,121 @@ public class PuregramControlActivity extends BaseFragment {
                 lockCell.setChecked(true);
             }
         });
+    }
+
+    private void refreshSafeModeAccounts() {
+        for (int account = 0; account < org.telegram.messenger.UserConfig.MAX_ACCOUNT_COUNT; account++) {
+            PuregramRules.refreshSafeModeAccount(account);
+        }
+        refresh();
+    }
+
+    private void onSafeModeClicked() {
+        if (getParentActivity() == null) {
+            return;
+        }
+        if (!PuregramLock.isSafeMode()) {
+            if (!PuregramLock.hasPassword()) {
+                PuregramLock.promptNewPassword(getParentActivity(), password -> {
+                    PuregramLock.enableSafeMode();
+                    refreshSafeModeAccounts();
+                });
+            } else {
+                PuregramLock.enableSafeMode();
+                refreshSafeModeAccounts();
+            }
+            return;
+        }
+        if (PuregramLock.safeOffRemainingMs() > 0) {
+            toast(LocaleController.formatString(R.string.PuregramSafeWait,
+                    PuregramRules.formatWait(PuregramLock.safeOffRemainingMs())));
+            return;
+        }
+        PuregramLock.promptPassword(getParentActivity(), accepted -> {
+            if (!accepted) {
+                refresh();
+                return;
+            }
+            final int result = PuregramLock.requestSafeOffAfterPassword();
+            if (result == PuregramLock.SAFE_OFF_DONE) {
+                refreshSafeModeAccounts();
+            } else {
+                toast(LocaleController.formatString(R.string.PuregramSafeWait,
+                        PuregramRules.formatWait(PuregramLock.safeOffRemainingMs())));
+                refresh();
+            }
+        });
+    }
+
+    private void onChildModeClicked() {
+        if (getParentActivity() == null) {
+            return;
+        }
+        if (!PuregramLock.isChildMode()) {
+            if (!PuregramLock.hasPassword()) {
+                PuregramLock.promptNewPassword(getParentActivity(), password -> {
+                    PuregramLock.enableChildMode();
+                    refreshSafeModeAccounts();
+                });
+            } else {
+                PuregramLock.enableChildMode();
+                refreshSafeModeAccounts();
+            }
+            return;
+        }
+        if (PuregramLock.childOffRemainingMs() > 0) {
+            toast(LocaleController.formatString(R.string.PuregramChildWait,
+                    PuregramRules.formatWait(PuregramLock.childOffRemainingMs())));
+            return;
+        }
+        PuregramLock.promptPassword(getParentActivity(), accepted -> {
+            if (!accepted) {
+                refresh();
+                return;
+            }
+            final int result = PuregramLock.requestChildOffAfterPassword();
+            if (result == PuregramLock.SAFE_OFF_DONE) {
+                refreshSafeModeAccounts();
+            } else {
+                toast(LocaleController.formatString(R.string.PuregramChildWait,
+                        PuregramRules.formatWait(PuregramLock.childOffRemainingMs())));
+                refresh();
+            }
+        });
+    }
+
+    private void onTimerModeClicked() {
+        if (getParentActivity() == null) {
+            return;
+        }
+        if (PuregramLock.isTimerMode()) {
+            PuregramRules.getInstance().turnChatTimersOff();
+            refresh();
+            toast(PuregramRules.str(R.string.PuregramTimerOff));
+            return;
+        }
+        if (PuregramLock.timerOnRemainingMs() > 0) {
+            showTimerModeWait();
+            return;
+        }
+        if (!PuregramLock.hasPassword()) {
+            toast(PuregramRules.str(R.string.PuregramTimerSetPassword));
+            return;
+        }
+        PuregramLock.promptPassword(getParentActivity(), accepted -> {
+            if (accepted) {
+                final int result = PuregramRules.getInstance().turnChatTimersOnAfterPassword();
+                if (result != PuregramLock.SAFE_OFF_DONE) {
+                    showTimerModeWait();
+                }
+            }
+            refresh();
+        });
+    }
+
+    private void showTimerModeWait() {
+        toast(LocaleController.formatString(R.string.PuregramTimerWait,
+                PuregramRules.formatWait(PuregramLock.timerOnRemainingMs())));
     }
 
     // ── The password ────────────────────────────────────────────────────────
@@ -348,67 +606,6 @@ public class PuregramControlActivity extends BaseFragment {
                 .create());
     }
 
-    /**
-     * The pack itself, one row per form, ticked unless he has unticked it.
-     * Unticking is stored on its own, so it survives the switch going off and on.
-     */
-    private void onAdultFormsClicked() {
-        if (getParentActivity() == null) {
-            return;
-        }
-        final java.util.LinkedHashMap<String, String> entries = PuregramWords.adultEntries();
-        final java.util.Set<String> excluded = PuregramLock.adultExcluded();
-        final List<String> keys = new ArrayList<>(entries.keySet());
-        final List<String> labels = new ArrayList<>(entries.values());
-
-        final LinearLayout list = new LinearLayout(getParentActivity());
-        list.setOrientation(LinearLayout.VERTICAL);
-        final List<TextCheckCell> cells = new ArrayList<>();
-        for (int i = 0; i < labels.size(); i++) {
-            final TextCheckCell cell = new TextCheckCell(getParentActivity());
-            cell.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-            cell.setTextAndCheck(labels.get(i), !excluded.contains(keys.get(i)),
-                    i < labels.size() - 1);
-            list.addView(cell, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            cells.add(cell);
-        }
-        final ScrollView scroll = new ScrollView(getParentActivity());
-        scroll.addView(list, new ScrollView.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        scroll.setLayoutParams(new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(360)));
-
-        showDialog(new AlertDialog.Builder(getParentActivity())
-                .setTitle(PuregramRules.str(R.string.PuregramControlAdultFormsTitle))
-                .setMessage(LocaleController.formatString(
-                        R.string.PuregramControlAdultFormsInfo, labels.size()))
-                .setView(scroll)
-                .setPositiveButton(PuregramRules.str(R.string.PuregramControlSave),
-                        (dialog, which) -> {
-                            dialog.dismiss();
-                            final java.util.Set<String> next = new java.util.HashSet<>();
-                            for (int i = 0; i < keys.size(); i++) {
-                                if (!cells.get(i).getCheckBox().isChecked()) {
-                                    next.add(keys.get(i));
-                                }
-                            }
-                            PuregramLock.setAdultExcluded(next);
-                            refresh();
-                            toast(PuregramRules.str(R.string.PuregramControlSaved));
-                        })
-                .setNeutralButton(PuregramRules.str(R.string.PuregramControlAdultTickAll),
-                        (dialog, which) -> {
-                            dialog.dismiss();
-                            PuregramLock.clearAdultExcluded();
-                            refresh();
-                            toast(PuregramRules.str(R.string.PuregramControlSaved));
-                        })
-                .setNegativeButton(PuregramRules.str(R.string.PuregramCancel),
-                        (dialog, which) -> dialog.dismiss())
-                .create());
-    }
-
     // ── The words ───────────────────────────────────────────────────────────
 
     /**
@@ -416,11 +613,39 @@ public class PuregramControlActivity extends BaseFragment {
      * confirmation, because a word he removes stops protecting him), and the
      * buttons add a word or put the built-in list back.
      */
+    private static boolean isBuiltInForm(String word) {
+        final String form = PuregramWords.normalize(PuregramWords.fold(word));
+        if (PuregramWords.isExtraBuiltInForm(word)) {
+            return true;
+        }
+        for (String root : PuregramLock.defaultWords()) {
+            if (PuregramWords.previewVariants(root).contains(form)) {
+                return true;
+            }
+        }
+        for (String builtIn : PuregramWords.adultEntries().values()) {
+            if (PuregramWords.normalize(PuregramWords.fold(builtIn)).equals(form)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<String> visibleCustomWords() {
+        final List<String> visible = new ArrayList<>();
+        for (String word : PuregramLock.words()) {
+            if (!isBuiltInForm(word)) {
+                visible.add(word);
+            }
+        }
+        return visible;
+    }
+
     private void onWordsClicked() {
         if (getParentActivity() == null) {
             return;
         }
-        final List<String> words = PuregramLock.words();
+        final List<String> words = visibleCustomWords();
         final CharSequence[] items = new CharSequence[words.size()];
         for (int i = 0; i < items.length; i++) {
             items[i] = words.get(i);
@@ -525,6 +750,26 @@ public class PuregramControlActivity extends BaseFragment {
             toast(PuregramRules.str(R.string.PuregramControlWordEmpty));
             return;
         }
+        if (isBuiltInForm(word)) {
+            // Keep the save explicit without repeating the built-in word.
+            showDialog(new AlertDialog.Builder(getParentActivity())
+                    .setTitle(PuregramRules.str(R.string.PuregramControlWordVariants))
+                    .setMessage(PuregramRules.str(R.string.PuregramControlWordsInfo))
+                    .setPositiveButton(PuregramRules.str(R.string.PuregramControlSave),
+                            (dialog, which) -> {
+                                dialog.dismiss();
+                                saveWord(word, new ArrayList<>());
+                            })
+                    .setNegativeButton(PuregramRules.str(R.string.PuregramCancel),
+                            (dialog, which) -> dialog.dismiss())
+                    .create());
+            return;
+        }
+        variants.removeIf(PuregramControlActivity::isBuiltInForm);
+        if (variants.isEmpty()) {
+            toast(PuregramRules.str(R.string.PuregramControlWordEmpty));
+            return;
+        }
         final LinearLayout list = new LinearLayout(getParentActivity());
         list.setOrientation(LinearLayout.VERTICAL);
         final List<TextCheckCell> cells = new ArrayList<>();
@@ -550,25 +795,33 @@ public class PuregramControlActivity extends BaseFragment {
                 .setPositiveButton(PuregramRules.str(R.string.PuregramControlSave),
                         (dialog, which) -> {
                             dialog.dismiss();
-                            final List<String> words = new ArrayList<>(PuregramLock.words());
-                            if (!words.contains(word)) {
-                                words.add(word);
-                            }
-                            PuregramLock.setWords(words);
-                            PuregramLock.forgetExclusions(word);
-                            final java.util.Set<String> excluded = PuregramLock.excluded();
+                            final List<String> unchecked = new ArrayList<>();
                             for (int i = 0; i < variants.size(); i++) {
                                 if (!cells.get(i).getCheckBox().isChecked()) {
-                                    excluded.add(word + "\t" + variants.get(i));
+                                    unchecked.add(variants.get(i));
                                 }
                             }
-                            PuregramLock.setExcluded(excluded);
-                            refresh();
-                            toast(PuregramRules.str(R.string.PuregramControlWordSaved));
+                            saveWord(word, unchecked);
                         })
                 .setNegativeButton(PuregramRules.str(R.string.PuregramCancel),
                         (dialog, which) -> dialog.dismiss())
                 .create());
+    }
+
+    private void saveWord(String word, List<String> unchecked) {
+        final List<String> words = new ArrayList<>(PuregramLock.words());
+        if (!words.contains(word)) {
+            words.add(word);
+        }
+        PuregramLock.setWords(words);
+        PuregramLock.forgetExclusions(word);
+        final java.util.Set<String> excluded = PuregramLock.excluded();
+        for (String variant : unchecked) {
+            excluded.add(word + "\t" + variant);
+        }
+        PuregramLock.setExcluded(excluded);
+        refresh();
+        toast(PuregramRules.str(R.string.PuregramControlWordSaved));
     }
 
     private void toast(String text) {

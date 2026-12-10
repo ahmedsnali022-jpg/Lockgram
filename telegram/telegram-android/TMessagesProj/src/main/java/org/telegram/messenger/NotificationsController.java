@@ -463,6 +463,39 @@ public class NotificationsController extends BaseController {
         processDialogsUpdateRead(dialogsToUpdate);
     }
 
+    public void refreshSafeMode() {
+        notificationsQueue.postRunnable(() -> {
+            final HashSet<Long> hidden = new HashSet<>();
+            for (int i = 0; i < pushDialogs.size(); i++) {
+                final long id = pushDialogs.keyAt(i);
+                if (PuregramRules.hidesPrivateDialog(currentAccount, id)) {
+                    hidden.add(id);
+                }
+            }
+            for (MessageObject message : pushMessages) {
+                if (PuregramRules.hidesPrivateDialog(currentAccount, message.getDialogId())) {
+                    hidden.add(message.getDialogId());
+                }
+            }
+            for (Long id : hidden) {
+                removeNotificationsForDialog(id);
+            }
+            for (int i = storyPushMessages.size() - 1; i >= 0; i--) {
+                StoryNotification story = storyPushMessages.get(i);
+                if (PuregramRules.hidesPrivateDialog(currentAccount, story.dialogId)) {
+                    storyPushMessages.remove(i);
+                    storyPushMessagesDict.remove(story.dialogId);
+                }
+            }
+            notificationsQueue.postRunnable(() -> {
+                showOrUpdateNotification(false);
+                if (showBadgeNumber) {
+                    setBadge(getTotalAllUnreadCount());
+                }
+            });
+        });
+    }
+
     public boolean hasMessagesToReply() {
         for (int a = 0; a < pushMessages.size(); a++) {
             MessageObject messageObject = pushMessages.get(a);
@@ -1092,6 +1125,9 @@ public class NotificationsController extends BaseController {
 
             for (int a = 0; a < messageObjects.size(); a++) {
                 MessageObject messageObject = messageObjects.get(a);
+                if (messageObject == null || PuregramRules.hidesPrivateDialog(currentAccount, messageObject.getDialogId())) {
+                    continue;
+                }
                 if (messageObject.messageOwner != null && (messageObject.isImportedForward() ||
                         messageObject.messageOwner.action instanceof TLRPC.TL_messageActionSetMessagesTTL ||
                         messageObject.messageOwner.silent && (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionContactSignUp || messageObject.messageOwner.action instanceof TLRPC.TL_messageActionUserJoined)) ||
@@ -1408,7 +1444,8 @@ public class NotificationsController extends BaseController {
             for (int b = 0; b < dialogsToUpdate.size(); b++) {
                 long dialogId = dialogsToUpdate.keyAt(b);
                 Integer currentCount = pushDialogs.get(dialogId);
-                int newCount = dialogsToUpdate.get(dialogId);
+                int newCount = PuregramRules.hidesPrivateDialog(currentAccount, dialogId)
+                        ? 0 : dialogsToUpdate.get(dialogId);
                 boolean forum = false;
                 if (DialogObject.isChatDialog(dialogId)) {
                     TLRPC.Chat chat = getMessagesController().getChat(-dialogId);
@@ -1563,6 +1600,9 @@ public class NotificationsController extends BaseController {
                         continue;
                     }
                     MessageObject messageObject = new MessageObject(currentAccount, message, false, false);
+                    if (PuregramRules.hidesPrivateDialog(currentAccount, messageObject.getDialogId())) {
+                        continue;
+                    }
                     if (isPersonalMessage(messageObject)) {
                         personalCount++;
                     }
@@ -1602,6 +1642,9 @@ public class NotificationsController extends BaseController {
             }
             for (int a = 0; a < dialogs.size(); a++) {
                 long dialog_id = dialogs.keyAt(a);
+                if (PuregramRules.hidesPrivateDialog(currentAccount, dialog_id)) {
+                    continue;
+                }
                 int index = settingsCache.indexOfKey(dialog_id);
                 boolean value;
                 if (index >= 0) {
@@ -1631,6 +1674,9 @@ public class NotificationsController extends BaseController {
             if (push != null) {
                 for (int a = 0; a < push.size(); a++) {
                     MessageObject messageObject = push.get(a);
+                    if (PuregramRules.hidesPrivateDialog(currentAccount, messageObject.getDialogId())) {
+                        continue;
+                    }
                     int mid = messageObject.getId();
                     if (pushMessagesDict.indexOfKey(mid) >= 0) {
                         continue;
@@ -1706,6 +1752,9 @@ public class NotificationsController extends BaseController {
             if (storyPushes != null) {
                 for (StoryNotification notification : storyPushes) {
                     long dialogId = notification.dialogId;
+                    if (PuregramRules.hidesPrivateDialog(currentAccount, dialogId)) {
+                        continue;
+                    }
                     StoryNotification oldNotification = storyPushMessagesDict.get(dialogId);
                     if (oldNotification != null) {
                         oldNotification.dateByIds.putAll(notification.dateByIds);

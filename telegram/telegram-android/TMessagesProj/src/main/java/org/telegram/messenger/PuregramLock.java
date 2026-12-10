@@ -44,6 +44,13 @@ public final class PuregramLock {
     private static final String KEY_ENABLED = "enabled";
     private static final String KEY_SALT = "pass_salt";
     private static final String KEY_HASH = "pass_hash";
+    private static final String KEY_SAFE_MODE = "safe_mode";
+    private static final String KEY_SAFE_OFF_REQUESTED = "safe_off_requested";
+    private static final String KEY_TIMER_MODE = "timer_mode";
+    private static final String KEY_TIMER_ON_REQUESTED = "timer_on_requested";
+    private static final String KEY_CHILD_MODE = "child_mode";
+    private static final String KEY_CHILD_OFF_REQUESTED = "child_off_requested";
+    public static final int SAFE_OFF_STARTED = 0, SAFE_OFF_WAITING = 1, SAFE_OFF_DONE = 2;
     private static final String KEY_WAIT = "wait_ms";
     private static final String KEY_WORDS = "words";
     private static final String KEY_UNLOCKED = "unlocked";
@@ -86,6 +93,122 @@ public final class PuregramLock {
 
     public static void setEnabled(boolean on) {
         prefs().edit().putBoolean(KEY_ENABLED, on).apply();
+    }
+
+    public static boolean hidesNonContactInbox() {
+        return isSafeMode() || isChildMode();
+    }
+
+    public static boolean isSafeMode() {
+        return prefs().getBoolean(KEY_SAFE_MODE, false);
+    }
+
+    public static synchronized void enableSafeMode() {
+        prefs().edit().putBoolean(KEY_SAFE_MODE, true).putLong(KEY_SAFE_OFF_REQUESTED, 0L).apply();
+    }
+
+    public static synchronized boolean hasSafeOffRequest() {
+        return prefs().getLong(KEY_SAFE_OFF_REQUESTED, 0L) > 0;
+    }
+
+    public static synchronized long safeOffRemainingMs() {
+        final long requested = prefs().getLong(KEY_SAFE_OFF_REQUESTED, 0L);
+        return requested == 0 ? 0 : Math.max(0L, waitMs() - (System.currentTimeMillis() - requested));
+    }
+
+    public static synchronized void cancelSafeOffRequest() {
+        prefs().edit().putLong(KEY_SAFE_OFF_REQUESTED, 0L).apply();
+    }
+
+    /** Only the successful password callback calls this; time alone cannot turn it off. */
+    public static synchronized int requestSafeOffAfterPassword() {
+        if (!isSafeMode()) {
+            return SAFE_OFF_DONE;
+        }
+        if (!hasSafeOffRequest()) {
+            prefs().edit().putLong(KEY_SAFE_OFF_REQUESTED, System.currentTimeMillis()).apply();
+            return SAFE_OFF_STARTED;
+        }
+        if (safeOffRemainingMs() > 0) {
+            return SAFE_OFF_WAITING;
+        }
+        prefs().edit().putBoolean(KEY_SAFE_MODE, false).putLong(KEY_SAFE_OFF_REQUESTED, 0L).apply();
+        return SAFE_OFF_DONE;
+    }
+
+    public static boolean isChildMode() {
+        return prefs().getBoolean(KEY_CHILD_MODE, false);
+    }
+
+    public static synchronized void enableChildMode() {
+        prefs().edit().putBoolean(KEY_CHILD_MODE, true).putLong(KEY_CHILD_OFF_REQUESTED, 0L).apply();
+    }
+
+    public static synchronized boolean hasChildOffRequest() {
+        return prefs().getLong(KEY_CHILD_OFF_REQUESTED, 0L) > 0;
+    }
+
+    public static synchronized long childOffRemainingMs() {
+        final long requested = prefs().getLong(KEY_CHILD_OFF_REQUESTED, 0L);
+        return requested == 0 ? 0 : Math.max(0L, waitMs() - (System.currentTimeMillis() - requested));
+    }
+
+    public static synchronized void cancelChildOffRequest() {
+        prefs().edit().putLong(KEY_CHILD_OFF_REQUESTED, 0L).apply();
+    }
+
+    /** Only the successful password callback calls this; time alone cannot turn it off. */
+    public static synchronized int requestChildOffAfterPassword() {
+        if (!isChildMode()) {
+            return SAFE_OFF_DONE;
+        }
+        if (!hasChildOffRequest()) {
+            prefs().edit().putLong(KEY_CHILD_OFF_REQUESTED, System.currentTimeMillis()).apply();
+            return SAFE_OFF_STARTED;
+        }
+        if (childOffRemainingMs() > 0) {
+            return SAFE_OFF_WAITING;
+        }
+        prefs().edit().putBoolean(KEY_CHILD_MODE, false).putLong(KEY_CHILD_OFF_REQUESTED, 0L).apply();
+        return SAFE_OFF_DONE;
+    }
+
+    public static boolean isTimerMode() {
+        return prefs().getBoolean(KEY_TIMER_MODE, true);
+    }
+
+    // PuregramRules holds its wait-state lock when disabling timers.
+    static synchronized void disableTimerMode() {
+        prefs().edit().putBoolean(KEY_TIMER_MODE, false).putLong(KEY_TIMER_ON_REQUESTED, 0L).apply();
+    }
+
+    public static synchronized boolean hasTimerOnRequest() {
+        return prefs().getLong(KEY_TIMER_ON_REQUESTED, 0L) > 0;
+    }
+
+    public static synchronized long timerOnRemainingMs() {
+        final long requested = prefs().getLong(KEY_TIMER_ON_REQUESTED, 0L);
+        return requested == 0 ? 0 : Math.max(0L, waitMs() - (System.currentTimeMillis() - requested));
+    }
+
+    public static synchronized void cancelTimerOnRequest() {
+        prefs().edit().putLong(KEY_TIMER_ON_REQUESTED, 0L).apply();
+    }
+
+    /** Only a verified password can start or finish turning the chat timers back on. */
+    static synchronized int requestTimerOnAfterPassword() {
+        if (isTimerMode()) {
+            return SAFE_OFF_DONE;
+        }
+        if (!hasTimerOnRequest()) {
+            prefs().edit().putLong(KEY_TIMER_ON_REQUESTED, System.currentTimeMillis()).apply();
+            return SAFE_OFF_STARTED;
+        }
+        if (timerOnRemainingMs() > 0) {
+            return SAFE_OFF_WAITING;
+        }
+        prefs().edit().putBoolean(KEY_TIMER_MODE, true).putLong(KEY_TIMER_ON_REQUESTED, 0L).apply();
+        return SAFE_OFF_DONE;
     }
 
     // ── The password ────────────────────────────────────────────────────────

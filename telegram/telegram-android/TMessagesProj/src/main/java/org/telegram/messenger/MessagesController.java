@@ -13545,7 +13545,7 @@ public class MessagesController extends BaseController implements NotificationCe
                             FileLog.d("update dialog " + dialogId + " with new unread " + currentDialog.unread_count);
                         }
                         if (prevCount != 0 && currentDialog.unread_count == 0) {
-                            if (!isDialogMuted(dialogId, 0)) {
+                            if (!isDialogMuted(dialogId, 0) && !PuregramRules.hidesPrivateDialog(currentAccount, dialogId)) {
                                 unreadUnmutedDialogs--;
                             }
                             if (!filterDialogsChanged) {
@@ -13557,7 +13557,7 @@ public class MessagesController extends BaseController implements NotificationCe
                                 }
                             }
                         } else if (prevCount == 0 && !currentDialog.unread_mark && currentDialog.unread_count != 0) {
-                            if (!isDialogMuted(dialogId, 0)) {
+                            if (!isDialogMuted(dialogId, 0) && !PuregramRules.hidesPrivateDialog(currentAccount, dialogId)) {
                                 unreadUnmutedDialogs++;
                             }
                             if (!filterDialogsChanged) {
@@ -14374,7 +14374,7 @@ public class MessagesController extends BaseController implements NotificationCe
                             getMessagesStorage().setDialogUnread(dialog.id, false);
                         }
                         if ((prevCount != 0 || wasUnread) && dialog.unread_count == 0) {
-                            if (!isDialogMuted(dialogId, 0)) {
+                            if (!isDialogMuted(dialogId, 0) && !PuregramRules.hidesPrivateDialog(currentAccount, dialogId)) {
                                 unreadUnmutedDialogs--;
                             }
                             for (int b = 0; b < selectedDialogFilter.length; b++) {
@@ -14428,7 +14428,7 @@ public class MessagesController extends BaseController implements NotificationCe
                             getMessagesStorage().setDialogUnread(dialog.id, false);
                         }
                         if ((prevCount != 0 || wasUnread) && dialog.unread_count == 0) {
-                            if (!isDialogMuted(dialogId, 0)) {
+                            if (!isDialogMuted(dialogId, 0) && !PuregramRules.hidesPrivateDialog(currentAccount, dialogId)) {
                                 unreadUnmutedDialogs--;
                             }
                             for (int b = 0; b < selectedDialogFilter.length; b++) {
@@ -16497,7 +16497,7 @@ public class MessagesController extends BaseController implements NotificationCe
         TLRPC.Dialog dialog = dialogs_dict.get(dialogId);
         if (dialog != null) {
             dialog.unread_mark = true;
-            if (dialog.unread_count == 0 && !isDialogMuted(dialogId, 0)) {
+            if (dialog.unread_count == 0 && !isDialogMuted(dialogId, 0) && !PuregramRules.hidesPrivateDialog(currentAccount, dialogId)) {
                 unreadUnmutedDialogs++;
             }
             getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, UPDATE_MASK_READ_DIALOG_MESSAGE);
@@ -16572,7 +16572,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         TLRPC.Dialog dialog = dialogs_dict.get(did);
                         if (dialog != null && !dialog.unread_mark) {
                             dialog.unread_mark = true;
-                            if (dialog.unread_count == 0 && !isDialogMuted(did, 0)) {
+                            if (dialog.unread_count == 0 && !isDialogMuted(did, 0) && !PuregramRules.hidesPrivateDialog(currentAccount, did)) {
                                 unreadUnmutedDialogs++;
                             }
                         }
@@ -19790,7 +19790,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         TLRPC.Dialog dialog = dialogs_dict.get(did);
                         if (dialog != null && dialog.unread_mark != update.unread) {
                             dialog.unread_mark = update.unread;
-                            if (dialog.unread_count == 0 && !isDialogMuted(did, 0)) {
+                            if (dialog.unread_count == 0 && !isDialogMuted(did, 0) && !PuregramRules.hidesPrivateDialog(currentAccount, did)) {
                                 if (dialog.unread_mark) {
                                     unreadUnmutedDialogs++;
                                 } else {
@@ -21194,7 +21194,7 @@ public class MessagesController extends BaseController implements NotificationCe
             if (pendingUnreadCounter.get(dialogId, 0) > 0) {
                 dialog.unread_count = pendingUnreadCounter.get(dialogId);
                 pendingUnreadCounter.delete(dialogId);
-                if (!isDialogMuted(dialogId, 0)) {
+                if (!isDialogMuted(dialogId, 0) && !PuregramRules.hidesPrivateDialog(currentAccount, dialogId)) {
                     unreadUnmutedDialogs++;
                 }
 
@@ -21365,6 +21365,9 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean canAddToForward(TLRPC.Dialog d) {
+        if (d != null && PuregramRules.forbidsPrivateSend(currentAccount, d.id)) {
+            return false;
+        }
         if (d == null) {
             return false;
         }
@@ -21430,8 +21433,9 @@ public class MessagesController extends BaseController implements NotificationCe
                                 dialogId = encryptedChat.user_id;
                             }
                         }
-                        // Puregram: a permanently blocked chat is in no folder.
-                        if (PuregramRules.getInstance().isBlocked(currentAccount, d.id)) {
+                        // Keep hidden private chats and permanent blocks out of custom folders.
+                        if (PuregramRules.hidesPrivateDialog(currentAccount, d.id)
+                                || PuregramRules.getInstance().isBlocked(currentAccount, d.id)) {
                             continue;
                         }
                         if (sortingDialogFilter.includesDialog(getAccountInstance(), dialogId, d)) {
@@ -21461,7 +21465,8 @@ public class MessagesController extends BaseController implements NotificationCe
             // row, no unread contribution, not a forward target. Skipping here
             // rather than filtering the adapter covers every one of those at
             // once, because they all hang off this single loop.
-            if (PuregramRules.getInstance().isBlocked(currentAccount, d.id)) {
+            if (PuregramRules.hidesPrivateDialog(currentAccount, d.id)
+                        || PuregramRules.getInstance().isBlocked(currentAccount, d.id)) {
                 continue;
             }
             if (d instanceof TLRPC.TL_dialog) {
@@ -21546,7 +21551,8 @@ public class MessagesController extends BaseController implements NotificationCe
             }
             addDialogToItsFolder(-1, d);
         }
-        if (promoDialog != null && isLeftPromoChannel) {
+        if (promoDialog != null && isLeftPromoChannel
+                && !PuregramRules.hidesPrivateDialog(currentAccount, promoDialog.id)) {
             allDialogs.add(0, promoDialog);
             addDialogToItsFolder(-2, promoDialog);
         }
@@ -22473,7 +22479,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public int getDialogUnreadCount(TLRPC.Dialog d) {
-        if (d == null) {
+        if (d == null || PuregramRules.hidesPrivateDialog(currentAccount, d.id)) {
             return 0;
         }
         int unreadCount = d.unread_count;

@@ -803,4 +803,68 @@ public final class PuregramLock {
                         (dialog, which) -> dialog.dismiss())
                 .show();
     }
+
+    // ── Hidden chats ─────────────────────────────────────────────────────────
+    //
+    // A hidden chat is not in the chat list at all and announces nothing, so a
+    // notification cannot give it away. It comes back only when the item password is
+    // typed into the search field, which is a switch rather than a query: the field
+    // clears, the hidden chats appear, and typing it again puts them away. The next
+    // time the app starts they are hidden again.
+
+    private static final String KEY_HIDDEN = "item_hidden";
+    private static boolean hiddenRevealed;
+
+    public static boolean isHidden(long dialogId) {
+        for (String stored : prefs().getString(KEY_HIDDEN, "").split("\n")) {
+            if (stored.trim().equals(Long.toString(dialogId))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static void setHidden(long dialogId, boolean hidden) {
+        final String key = Long.toString(dialogId);
+        final StringBuilder sb = new StringBuilder();
+        for (String stored : prefs().getString(KEY_HIDDEN, "").split("\n")) {
+            final String t = stored.trim();
+            if (t.isEmpty() || t.equals(key)) {
+                continue;
+            }
+            if (sb.length() > 0) {
+                sb.append('\n');
+            }
+            sb.append(t);
+        }
+        if (hidden) {
+            if (sb.length() > 0) {
+                sb.append('\n');
+            }
+            sb.append(key);
+        }
+        prefs().edit().putString(KEY_HIDDEN, sb.toString()).apply();
+    }
+
+    public static boolean isHiddenRevealed() {
+        return hiddenRevealed;
+    }
+
+    /** Worth the cost of a password check? Cheap test, run on every keystroke. */
+    public static boolean mayBeItemPassword(String typed) {
+        return typed != null && typed.length() >= MIN_PASSWORD && typed.length() <= 64
+                && hasItemPassword();
+    }
+
+    /**
+     * The item password typed in the search field flips the hidden chats in or out.
+     * Slow on purpose, so call it off the UI thread. True when it was the password.
+     */
+    public static boolean toggleHiddenIfPassword(String typed) {
+        if (!mayBeItemPassword(typed) || !verifyItem(typed)) {
+            return false;
+        }
+        hiddenRevealed = !hiddenRevealed;
+        return true;
+    }
 }

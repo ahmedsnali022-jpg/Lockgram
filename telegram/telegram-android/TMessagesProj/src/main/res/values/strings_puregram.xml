@@ -291,4 +291,11 @@
     <!-- MyGram: send a copy of a message from a chat that restricts forwarding. -->
     <string name="MygramSendCopy">Send a copy</string>
     <string name="MygramCopyTooBig">This file is too big to copy.</string>
+
+    <!-- MyGram: hide a chat from the list until the item password is typed in search. -->
+    <string name="PuregramHide">Hide this chat</string>
+    <string name="PuregramUnhide">Show it in the list again</string>
+    <string name="PuregramHiddenTag">Hidden</string>
+    <string name="PuregramHiddenToast">Hidden. It comes back when the item password is typed in search.</string>
+    <string name="PuregramUnhiddenToast">Back in the chat list</string>
 </resources>

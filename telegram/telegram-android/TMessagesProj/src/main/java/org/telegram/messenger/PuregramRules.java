@@ -147,6 +147,7 @@ public final class PuregramRules {
 
     public static final String KIND_USER = "user";
     public static final String KIND_BOT = "bot";
+    public static final String KIND_SAVED = "saved";
     public static final String KIND_GROUP = "group";
     public static final String KIND_CHANNEL = "channel";
 
@@ -670,6 +671,13 @@ public final class PuregramRules {
         }
         final MessagesController mc = MessagesController.getInstance(account);
         final java.util.HashSet<Long> seen = new java.util.HashSet<>();
+        // MyGram: Saved Messages is listed too, so it can be locked or hidden like any
+        // other chat. It is never gated, so the approval switch on it does nothing.
+        if (mc.getDialogs(0) != null && mc.dialogs_dict.get(self) != null) {
+            out.add(new ChatEntry(self, str(R.string.SavedMessages), KIND_SAVED,
+                    isChatApproved(account, self)));
+            seen.add(self);
+        }
         // Folder 0 is the chat list and folder 1 the archive; a chat lives in one.
         for (int folder : new int[]{0, 1}) {
             final ArrayList<TLRPC.Dialog> dialogs = mc.getDialogs(folder);

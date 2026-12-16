@@ -283,4 +283,11 @@
     <!-- MyGram: ابعت نسخة من رسالة في قناة بتمنع التمرير. -->
     <string name="MygramSendCopy">ابعت نسخة</string>
     <string name="MygramCopyTooBig">الملف ده أكبر من إنه يتبعت نسخة.</string>
+
+    <!-- MyGram: أخفي محادثة لحد ما تكتب كلمة سر المحادثات في البحث. -->
+    <string name="PuregramHide">أخفي المحادثة دي</string>
+    <string name="PuregramUnhide">رجّعها في القايمة</string>
+    <string name="PuregramHiddenTag">مخفية</string>
+    <string name="PuregramHiddenToast">اتخفت. هترجع لما تكتب كلمة سر المحادثات في البحث.</string>
+    <string name="PuregramUnhiddenToast">رجعت في قايمة المحادثات</string>
 </resources>

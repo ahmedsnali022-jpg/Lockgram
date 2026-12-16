@@ -1071,6 +1071,12 @@ public class NotificationsController extends BaseController {
                 // swallowing a notification we failed to identify would be a
                 // worse bug than the one being fixed here. Opening the chat is
                 // still refused by the gate.
+                // MyGram: a hidden chat says nothing at all, or its notification would
+                // be the thing that gives it away.
+                if (dialogId != 0 && PuregramLock.isHidden(dialogId)) {
+                    messageObjects.remove(i);
+                    continue;
+                }
                 if (dialogId != 0
                         && !PuregramRules.getInstance().canOpen(currentAccount, dialogId)) {
                     messageObjects.remove(i);

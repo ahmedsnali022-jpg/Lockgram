@@ -19,6 +19,7 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
+import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 
@@ -136,7 +137,7 @@ public class PuregramChatsActivity extends BaseFragment implements NotificationC
         listView.setOnItemLongClickListener((view, position) -> {
             if (position >= startRow && position < endRow
                     && view.getTag() instanceof PuregramRules.ChatEntry) {
-                onChatHeld((PuregramRules.ChatEntry) view.getTag());
+                onChatHeld((PuregramRules.ChatEntry) view.getTag(), view);
                 return true;
             }
             return false;
@@ -160,12 +161,28 @@ public class PuregramChatsActivity extends BaseFragment implements NotificationC
     }
 
     /**
-     * Held: the per-item lock. A chat that is not locked yet gets locked here; the
-     * first lock asks for the item password, which is a secret of its own, separate
-     * from the one that opens this screen. A chat that is locked is released only by
-     * that password, and locks itself again the next time the app starts.
+     * Held: the two per-item decisions. Lock puts the chat behind the item password, a
+     * secret of its own, separate from the one that opens this screen. Hide takes the
+     * chat out of the chat list completely, and it comes back only when the item
+     * password is typed into the search field.
      */
-    private void onChatHeld(PuregramRules.ChatEntry entry) {
+    private void onChatHeld(PuregramRules.ChatEntry entry, View anchor) {
+        final Activity activity = getParentActivity();
+        if (activity == null) {
+            return;
+        }
+        final boolean locked = PuregramLock.isItemLocked(entry.dialogId);
+        final boolean hidden = PuregramLock.isHidden(entry.dialogId);
+        final ItemOptions options = ItemOptions.makeOptions(this, anchor);
+        options.add(0, PuregramRules.str(locked
+                ? R.string.PuregramItemUnlock : R.string.PuregramItemLock), () -> toggleItemLock(entry));
+        options.add(0, PuregramRules.str(hidden
+                ? R.string.PuregramUnhide : R.string.PuregramHide), () -> toggleHidden(entry));
+        options.setMinWidth(200);
+        options.show();
+    }
+
+    private void toggleItemLock(PuregramRules.ChatEntry entry) {
         final Activity activity = getParentActivity();
         if (activity == null) {
             return;
@@ -193,6 +210,34 @@ public class PuregramChatsActivity extends BaseFragment implements NotificationC
         refresh();
     }
 
+    private void toggleHidden(PuregramRules.ChatEntry entry) {
+        final Activity activity = getParentActivity();
+        if (activity == null) {
+            return;
+        }
+        if (PuregramLock.isHidden(entry.dialogId)) {
+            PuregramLock.promptItemPassword(activity, ok -> {
+                if (ok) {
+                    PuregramLock.setHidden(entry.dialogId, false);
+                    showToast(PuregramRules.str(R.string.PuregramUnhiddenToast));
+                    refresh();
+                }
+            });
+            return;
+        }
+        if (!PuregramLock.hasItemPassword()) {
+            PuregramLock.promptNewItemPassword(activity, password -> {
+                PuregramLock.setHidden(entry.dialogId, true);
+                showToast(PuregramRules.str(R.string.PuregramHiddenToast));
+                refresh();
+            });
+            return;
+        }
+        PuregramLock.setHidden(entry.dialogId, true);
+        showToast(PuregramRules.str(R.string.PuregramHiddenToast));
+        refresh();
+    }
+
     private void showToast(String message) {
         if (getParentActivity() != null) {
             Toast.makeText(getParentActivity(), message, Toast.LENGTH_SHORT).show();
@@ -200,6 +245,9 @@ public class PuregramChatsActivity extends BaseFragment implements NotificationC
     }
 
     private static String kindLabel(String kind) {
+        if (PuregramRules.KIND_SAVED.equals(kind)) {
+            return PuregramRules.str(R.string.SavedMessages);
+        }
         if (PuregramRules.KIND_CHANNEL.equals(kind)) {
             return PuregramRules.str(R.string.PuregramKindChannel);
         } else if (PuregramRules.KIND_BOT.equals(kind)) {
@@ -253,9 +301,13 @@ public class PuregramChatsActivity extends BaseFragment implements NotificationC
             if (holder.getItemViewType() == 0) {
                 final PuregramRules.ChatEntry entry = chats.get(position - startRow);
                 final TextCheckCell cell = (TextCheckCell) holder.itemView;
-                final String value = PuregramLock.isItemLocked(entry.dialogId)
-                        ? kindLabel(entry.kind) + " \u00b7 " + PuregramRules.str(R.string.PuregramItemLockedTag)
-                        : kindLabel(entry.kind);
+                String value = kindLabel(entry.kind);
+                if (PuregramLock.isItemLocked(entry.dialogId)) {
+                    value = value + " \u00b7 " + PuregramRules.str(R.string.PuregramItemLockedTag);
+                }
+                if (PuregramLock.isHidden(entry.dialogId)) {
+                    value = value + " \u00b7 " + PuregramRules.str(R.string.PuregramHiddenTag);
+                }
                 cell.setTextAndValueAndCheck(entry.title, value,
                         entry.approved, false, position + 1 < rowCount);
                 cell.setTag(entry);

@@ -120,6 +120,7 @@ import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.VideoEditedInfo;
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.PuregramLock;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.NotificationsController;
@@ -3336,6 +3337,28 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             @Override
             public void onTextChanged(EditText editText) {
                 String text = editText.getText().toString();
+                // MyGram: the item password typed in the search field is a switch, not a
+                // query. It clears the field and flips the hidden chats in or out; the
+                // check runs off the UI thread because the password is deliberately slow.
+                if (PuregramLock.mayBeItemPassword(text)) {
+                    final String typed = text;
+                    if (hiddenRevealCheck != null) {
+                        AndroidUtilities.cancelRunOnUIThread(hiddenRevealCheck);
+                    }
+                    AndroidUtilities.runOnUIThread(hiddenRevealCheck = () -> Utilities.globalQueue.postRunnable(() -> {
+                        if (!PuregramLock.toggleHiddenIfPassword(typed)) {
+                            return;
+                        }
+                        AndroidUtilities.runOnUIThread(() -> {
+                            if (searchItem != null && searchItem.getSearchField() != null) {
+                                searchItem.getSearchField().setText("");
+                            }
+                            actionBar.closeSearchField();
+                            NotificationCenter.getInstance(currentAccount)
+                                    .postNotificationName(NotificationCenter.dialogsNeedReload);
+                        });
+                    }), 450);
+                }
                 if (!text.isEmpty() || (searchViewPager != null && searchViewPager.dialogsSearchAdapter != null && searchViewPager.dialogsSearchAdapter.hasRecentSearch()) || searchFiltersWasShowed || hasStories) {
                     searchWas = true;
                     if (!searchIsShowed) {
@@ -10706,6 +10729,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     public static final int DIALOGS_TYPE_FOLDER1 = 7;
     public static final int DIALOGS_TYPE_FOLDER2 = 8;
     public static final int DIALOGS_TYPE_BLOCK = 9;
+
+    private Runnable hiddenRevealCheck;
     public static final int DIALOGS_TYPE_WIDGET = 10;
     public static final int DIALOGS_TYPE_IMPORT_HISTORY_GROUPS = 11; // groups only
     public static final int DIALOGS_TYPE_IMPORT_HISTORY_USERS = 12; // users only
@@ -10737,6 +10762,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 for (int i = 0, size = result.size(); i < size; i++) {
                     final TLRPC.Dialog dialog = result.get(i);
                     if (dialog != null && controller.isPeerBlocked(dialog.id)) {
+                        removed = true;
+                        continue;
+                    }
+                    // MyGram: a hidden chat is not in the list at all until the item
+                    // password is typed into search.
+                    if (dialog != null && !PuregramLock.isHiddenRevealed()
+                            && PuregramLock.isHidden(dialog.id)) {
                         removed = true;
                         continue;
                     }

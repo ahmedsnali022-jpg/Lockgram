@@ -290,4 +290,6 @@
     <string name="PuregramHiddenTag">مخفية</string>
     <string name="PuregramHiddenToast">اتخفت. هترجع لما تكتب كلمة سر المحادثات في البحث.</string>
     <string name="PuregramUnhiddenToast">رجعت في قايمة المحادثات</string>
+    <string name="PuregramItemLock">اقفل المحادثة بكلمة سر المحادثات</string>
+    <string name="PuregramItemUnlock">شيل قفل المحادثة</string>
 </resources>

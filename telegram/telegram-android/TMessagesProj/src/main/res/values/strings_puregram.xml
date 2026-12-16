@@ -298,4 +298,6 @@
     <string name="PuregramHiddenTag">Hidden</string>
     <string name="PuregramHiddenToast">Hidden. It comes back when the item password is typed in search.</string>
     <string name="PuregramUnhiddenToast">Back in the chat list</string>
+    <string name="PuregramItemLock">Lock this chat with the item password</string>
+    <string name="PuregramItemUnlock">Remove the item lock</string>
 </resources>

@@ -633,4 +633,174 @@ public final class PuregramLock {
         }
         return out;
     }
+
+    // ── The item password: single chats locked one by one ────────────────────
+    //
+    // A second password, separate from the one that opens Parental control and the
+    // gate, and the only thing that opens a chat he locked individually. Keeping it
+    // separate is the point: someone given the gate password still cannot open a
+    // chat he locked here. A locked chat opens for the rest of this run once the
+    // password is in, so it locks itself again the next time the app starts.
+
+    private static final String KEY_ITEM_SALT = "item_salt";
+    private static final String KEY_ITEM_HASH = "item_hash";
+    private static final String KEY_ITEM_LOCKED = "item_locked";
+    private static final java.util.HashSet<Long> itemOpenNow = new java.util.HashSet<>();
+
+    public static boolean hasItemPassword() {
+        return !TextUtils.isEmpty(prefs().getString(KEY_ITEM_HASH, ""));
+    }
+
+    public static void setItemPassword(String password) {
+        final byte[] salt = new byte[16];
+        new SecureRandom().nextBytes(salt);
+        final byte[] hash = pbkdf2(password, salt, ITERATIONS, KEY_BYTES);
+        prefs().edit()
+                .putString(KEY_ITEM_SALT, hex(salt))
+                .putString(KEY_ITEM_HASH, hex(hash))
+                .apply();
+    }
+
+    public static boolean verifyItem(String password) {
+        if (TextUtils.isEmpty(password) || !hasItemPassword()) {
+            return false;
+        }
+        try {
+            final byte[] salt = unhex(prefs().getString(KEY_ITEM_SALT, ""));
+            final byte[] expected = unhex(prefs().getString(KEY_ITEM_HASH, ""));
+            final byte[] actual = pbkdf2(password, salt, ITERATIONS, KEY_BYTES);
+            return MessageDigest.isEqual(actual, expected);
+        } catch (Throwable t) {
+            FileLog.e(t);
+            return false;
+        }
+    }
+
+    public static boolean isItemLocked(long dialogId) {
+        for (String stored : prefs().getString(KEY_ITEM_LOCKED, "").split("\n")) {
+            if (stored.trim().equals(Long.toString(dialogId))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static void setItemLocked(long dialogId, boolean locked) {
+        final String key = Long.toString(dialogId);
+        final StringBuilder sb = new StringBuilder();
+        for (String stored : prefs().getString(KEY_ITEM_LOCKED, "").split("\n")) {
+            final String t = stored.trim();
+            if (t.isEmpty() || t.equals(key)) {
+                continue;
+            }
+            if (sb.length() > 0) {
+                sb.append('\n');
+            }
+            sb.append(t);
+        }
+        if (locked) {
+            if (sb.length() > 0) {
+                sb.append('\n');
+            }
+            sb.append(key);
+        } else {
+            itemOpenNow.remove(dialogId);
+        }
+        prefs().edit().putString(KEY_ITEM_LOCKED, sb.toString()).apply();
+    }
+
+    /** True while this chat still needs the item password to open. */
+    public static boolean needsItemPassword(long dialogId) {
+        return isItemLocked(dialogId) && !itemOpenNow.contains(dialogId);
+    }
+
+    /** The password was given: keep this chat open until the app restarts. */
+    public static void openItemForNow(long dialogId) {
+        itemOpenNow.add(dialogId);
+    }
+
+    /** Ask for the item password. The answer arrives on the UI thread. */
+    public static void promptItemPassword(final Activity activity, final PasswordResult result) {
+        if (activity == null || activity.isFinishing()) {
+            return;
+        }
+        final LinearLayout layout = fieldLayout(activity);
+        final EditText input = passwordField(activity,
+                PuregramRules.str(R.string.PuregramItemPassword));
+        layout.addView(input, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        new AlertDialog.Builder(activity)
+                .setTitle(PuregramRules.str(R.string.PuregramItemPasswordTitle))
+                .setMessage(PuregramRules.str(R.string.PuregramItemPasswordEnter))
+                .setView(layout)
+                .setPositiveButton(PuregramRules.str(R.string.PuregramControlUnlock), (dialog, which) -> {
+                    dialog.dismiss();
+                    final String entered = input.getText() == null ? "" : input.getText().toString();
+                    Utilities.globalQueue.postRunnable(() -> {
+                        final boolean ok = verifyItem(entered);
+                        AndroidUtilities.runOnUIThread(() -> {
+                            if (!ok) {
+                                toast(PuregramRules.str(R.string.PuregramControlPasswordWrong));
+                            }
+                            if (result != null) {
+                                result.onResult(ok);
+                            }
+                        });
+                    });
+                })
+                .setNegativeButton(PuregramRules.str(R.string.PuregramCancel), (dialog, which) -> {
+                    dialog.dismiss();
+                    if (result != null) {
+                        result.onResult(false);
+                    }
+                })
+                .show();
+    }
+
+    /** Ask for a new item password twice; only a matching pair is stored. */
+    public static void promptNewItemPassword(final Activity activity, final PasswordSet result) {
+        if (activity == null || activity.isFinishing()) {
+            return;
+        }
+        final LinearLayout layout = fieldLayout(activity);
+        final EditText first = passwordField(activity,
+                PuregramRules.str(R.string.PuregramItemPasswordNew));
+        final EditText second = passwordField(activity,
+                PuregramRules.str(R.string.PuregramControlPasswordRepeat));
+        layout.addView(first, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        layout.addView(second, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        new AlertDialog.Builder(activity)
+                .setTitle(PuregramRules.str(R.string.PuregramItemPasswordTitle))
+                .setMessage(PuregramRules.str(R.string.PuregramItemPasswordNewInfo))
+                .setView(layout)
+                .setPositiveButton(PuregramRules.str(R.string.PuregramControlPasswordSave), (dialog, which) -> {
+                    dialog.dismiss();
+                    final String a = first.getText() == null ? "" : first.getText().toString();
+                    final String b = second.getText() == null ? "" : second.getText().toString();
+                    if (a.length() < MIN_PASSWORD) {
+                        toast(PuregramRules.str(R.string.PuregramControlPasswordShort));
+                        return;
+                    }
+                    if (!a.equals(b)) {
+                        toast(PuregramRules.str(R.string.PuregramControlPasswordMismatch));
+                        return;
+                    }
+                    Utilities.globalQueue.postRunnable(() -> {
+                        setItemPassword(a);
+                        AndroidUtilities.runOnUIThread(() -> {
+                            toast(PuregramRules.str(R.string.PuregramItemPasswordSaved));
+                            if (result != null) {
+                                result.onSet(a);
+                            }
+                        });
+                    });
+                })
+                .setNegativeButton(PuregramRules.str(R.string.PuregramCancel),
+                        (dialog, which) -> dialog.dismiss())
+                .show();
+    }
 }

@@ -2597,6 +2597,24 @@ public class ChatActivity extends BaseFragment implements
                     .notifyBlocked(currentAccount, puregramDialogId);
             return false;
         }
+        // MyGram: a chat he locked one by one opens only after the item password, which
+        // is a different secret from the gate's. The chat is not built until it is in.
+        if (org.telegram.messenger.PuregramLock.needsItemPassword(puregramDialogId)) {
+            final Bundle itemLockArgs = new Bundle(arguments);
+            final LaunchActivity itemLockActivity = LaunchActivity.instance;
+            if (itemLockActivity == null || itemLockActivity.isFinishing()) {
+                return false;
+            }
+            org.telegram.messenger.PuregramLock.promptItemPassword(itemLockActivity, ok -> {
+                if (ok) {
+                    org.telegram.messenger.PuregramLock.openItemForNow(puregramDialogId);
+                    itemLockActivity.getActionBarLayout().presentFragment(
+                            new org.telegram.ui.ActionBar.INavigationLayout.NavigationParams(
+                                    new ChatActivity(itemLockArgs)).setNoAnimation(true));
+                }
+            });
+            return false;
+        }
         dialogFolderId = arguments.getInt("dialog_folder_id", 0);
         dialogFilterId = arguments.getInt("dialog_filter_id", 0);
         chatMode = arguments.getInt("chatMode", 0);

@@ -1,5 +1,6 @@
 package org.telegram.ui;
 
+import android.app.Activity;
 import android.content.Context;
 import android.view.View;
 import android.view.ViewGroup;
@@ -10,6 +11,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.PuregramLock;
 import org.telegram.messenger.PuregramRules;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
@@ -131,6 +133,14 @@ public class PuregramChatsActivity extends BaseFragment implements NotificationC
                 onChatClicked((PuregramRules.ChatEntry) view.getTag());
             }
         });
+        listView.setOnItemLongClickListener((view, position) -> {
+            if (position >= startRow && position < endRow
+                    && view.getTag() instanceof PuregramRules.ChatEntry) {
+                onChatHeld((PuregramRules.ChatEntry) view.getTag());
+                return true;
+            }
+            return false;
+        });
         return fragmentView;
     }
 
@@ -146,6 +156,40 @@ public class PuregramChatsActivity extends BaseFragment implements NotificationC
         } else {
             showToast(PuregramRules.str(R.string.PuregramCannotUnblock));
         }
+        refresh();
+    }
+
+    /**
+     * Held: the per-item lock. A chat that is not locked yet gets locked here; the
+     * first lock asks for the item password, which is a secret of its own, separate
+     * from the one that opens this screen. A chat that is locked is released only by
+     * that password, and locks itself again the next time the app starts.
+     */
+    private void onChatHeld(PuregramRules.ChatEntry entry) {
+        final Activity activity = getParentActivity();
+        if (activity == null) {
+            return;
+        }
+        if (PuregramLock.isItemLocked(entry.dialogId)) {
+            PuregramLock.promptItemPassword(activity, ok -> {
+                if (ok) {
+                    PuregramLock.setItemLocked(entry.dialogId, false);
+                    showToast(PuregramRules.str(R.string.PuregramItemUnlockedToast));
+                    refresh();
+                }
+            });
+            return;
+        }
+        if (!PuregramLock.hasItemPassword()) {
+            PuregramLock.promptNewItemPassword(activity, password -> {
+                PuregramLock.setItemLocked(entry.dialogId, true);
+                showToast(PuregramRules.str(R.string.PuregramItemLockedToast));
+                refresh();
+            });
+            return;
+        }
+        PuregramLock.setItemLocked(entry.dialogId, true);
+        showToast(PuregramRules.str(R.string.PuregramItemLockedToast));
         refresh();
     }
 
@@ -209,13 +253,17 @@ public class PuregramChatsActivity extends BaseFragment implements NotificationC
             if (holder.getItemViewType() == 0) {
                 final PuregramRules.ChatEntry entry = chats.get(position - startRow);
                 final TextCheckCell cell = (TextCheckCell) holder.itemView;
-                cell.setTextAndValueAndCheck(entry.title, kindLabel(entry.kind),
+                final String value = PuregramLock.isItemLocked(entry.dialogId)
+                        ? kindLabel(entry.kind) + " \u00b7 " + PuregramRules.str(R.string.PuregramItemLockedTag)
+                        : kindLabel(entry.kind);
+                cell.setTextAndValueAndCheck(entry.title, value,
                         entry.approved, false, position + 1 < rowCount);
                 cell.setTag(entry);
             } else {
                 final TextInfoPrivacyCell cell = (TextInfoPrivacyCell) holder.itemView;
                 cell.setText(PuregramRules.str(chats.isEmpty()
-                        ? R.string.PuregramChatsEmpty : R.string.PuregramChatsInfo));
+                        ? R.string.PuregramChatsEmpty : R.string.PuregramChatsInfo)
+                        + "\n\n" + PuregramRules.str(R.string.PuregramChatsHoldInfo));
                 cell.setTag(null);
             }
         }

@@ -297,6 +297,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
         ItemOptions.makeOptions(this, view)
             .setScrimViewBackground(new ColorDrawable(Theme.getColor(Theme.key_windowBackgroundWhite)))
             .addIf(currentType == TYPE_BLOCKED, 0, LocaleController.getString(R.string.Unblock), () -> getMessagesController().unblockPeer(uid))
+            .addIf(currentType == TYPE_BLOCKED, R.drawable.msg_delete, LocaleController.getString(R.string.Delete), true, () -> deleteBlockedEntry(uid))
             .addIf(currentType != TYPE_BLOCKED, currentType == TYPE_PRIVACY ? R.drawable.msg_user_remove : 0, LocaleController.getString(R.string.Remove), true, () -> {
                 uidArray.remove(uid);
                 updateRows();
@@ -309,6 +310,23 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
             })
             .setMinWidth(190)
             .show();
+    }
+
+    /**
+     * MyGram: take the entry out of the blocked list completely. Unblocking alone
+     * leaves the person and their chat behind; this unblocks and then deletes the
+     * chat with its history, so nothing of them is left in the app.
+     */
+    private void deleteBlockedEntry(long uid) {
+        getMessagesController().unblockPeer(uid);
+        getMessagesController().deleteDialog(uid, 0);
+        if (currentType == TYPE_BLOCKED) {
+            getMessagesController().getBlockedPeers(false);
+        }
+        updateRows();
+        if (listViewAdapter != null) {
+            listViewAdapter.notifyDataSetChanged();
+        }
     }
 
     private void updateRows() {

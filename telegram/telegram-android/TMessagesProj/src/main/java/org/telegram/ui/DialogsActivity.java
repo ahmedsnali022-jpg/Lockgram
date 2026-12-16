@@ -10722,6 +10722,31 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         // Puregram: the chat list stays 100% stock — every chat is shown with normal
         // unread counters. The policy is enforced only when a chat is OPENED (see
         // ChatActivity.onFragmentCreate / onResume). Nothing is reported anywhere.
+        //
+        // MyGram: one exception, and it is about the block list, not the policy. A
+        // person or bot he has blocked leaves the chat list completely instead of
+        // sitting there with a blocked badge. The block itself is untouched: they are
+        // still on the blocked-contacts screen, where he can unblock or delete them,
+        // and their chat comes back the moment they are unblocked.
+        if ((dialogsType == DIALOGS_TYPE_DEFAULT || dialogsType == 7 || dialogsType == 8)
+                && result != null && !result.isEmpty()) {
+            final MessagesController controller = AccountInstance.getInstance(currentAccount).getMessagesController();
+            if (controller.blockePeers.size() > 0) {
+                final ArrayList<TLRPC.Dialog> kept = new ArrayList<>(result.size());
+                boolean removed = false;
+                for (int i = 0, size = result.size(); i < size; i++) {
+                    final TLRPC.Dialog dialog = result.get(i);
+                    if (dialog != null && controller.isPeerBlocked(dialog.id)) {
+                        removed = true;
+                        continue;
+                    }
+                    kept.add(dialog);
+                }
+                if (removed) {
+                    return kept;
+                }
+            }
+        }
         return result;
     }
 

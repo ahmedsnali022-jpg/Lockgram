@@ -275,4 +275,16 @@
     <string name="PuregramLockRunningHint">%1$s left, and the channel opens on its own</string>
     <string name="PuregramLockBlock">Block forever</string>
     <string name="PuregramLockBlockHint">You will not be able to open this channel again</string>
+
+    <!-- MyGram: the per-item lock, a second password for single chats. -->
+    <string name="PuregramItemPassword">Item password</string>
+    <string name="PuregramItemPasswordTitle">Locked chat</string>
+    <string name="PuregramItemPasswordEnter">Enter the password for locked chats. It is separate from the one that opens this screen.</string>
+    <string name="PuregramItemPasswordNew">New password for locked chats</string>
+    <string name="PuregramItemPasswordNewInfo">This password opens the chats you lock one by one. It is not the Parental control password, and it cannot be recovered if it is forgotten.</string>
+    <string name="PuregramItemPasswordSaved">Item password saved</string>
+    <string name="PuregramItemLockedTag">Locked</string>
+    <string name="PuregramItemLockedToast">Locked. Only the item password opens it now.</string>
+    <string name="PuregramItemUnlockedToast">Lock removed</string>
+    <string name="PuregramChatsHoldInfo">Tap a chat to approve it without the password. Hold a chat to lock it on its own, with the item password, which is a separate secret from this screen's.</string>
 </resources>

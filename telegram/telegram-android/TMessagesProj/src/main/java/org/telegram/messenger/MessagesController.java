@@ -8644,6 +8644,11 @@ public class MessagesController extends BaseController implements NotificationCe
         }
     }
 
+    /** MyGram: is this person or bot on the block list right now? */
+    public boolean isPeerBlocked(long dialogId) {
+        return blockePeers.indexOfKey(dialogId) >= 0;
+    }
+
     public void blockPeer(long id) {
         TLRPC.User user = null;
         TLRPC.Chat chat = null;

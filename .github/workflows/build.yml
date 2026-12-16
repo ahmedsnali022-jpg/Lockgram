@@ -93,8 +93,8 @@ jobs:
           set -e
           KS=TMessagesProj/config/release.keystore
           SEALED=TMessagesProj/config/release.keystore.enc
-          FP=../branding/keystore-sha256.txt
-          SEALER=../tools/mygram_keystore.py
+          FP=../../branding/keystore-sha256.txt
+          SEALER=../../tools/mygram_keystore.py
 
           if [ -n "${KEYSTORE_B64:-}" ]; then
             printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS"

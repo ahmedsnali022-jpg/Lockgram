@@ -267,4 +267,16 @@
     <string name="PuregramLockRunningHint">فاضل %1$s والقناة هتفتح لوحدها</string>
     <string name="PuregramLockBlock">حظر دائم</string>
     <string name="PuregramLockBlockHint">مش هتقدر تفتح القناة دي تاني</string>
+
+    <!-- MyGram: قفل المحادثة الواحدة بكلمة سر منفصلة. -->
+    <string name="PuregramItemPassword">كلمة سر المحادثات المقفولة</string>
+    <string name="PuregramItemPasswordTitle">محادثة مقفولة</string>
+    <string name="PuregramItemPasswordEnter">اكتب كلمة السر الخاصة بالمحادثات المقفولة. هي غير كلمة سر شاشة التحكم.</string>
+    <string name="PuregramItemPasswordNew">كلمة سر جديدة للمحادثات المقفولة</string>
+    <string name="PuregramItemPasswordNewInfo">الكلمة دي بتفتح المحادثات اللي تقفلها واحدة واحدة. ماهياش كلمة سر شاشة التحكم، ولو نسيتها مفيش طريقة ترجعها.</string>
+    <string name="PuregramItemPasswordSaved">تم حفظ كلمة السر</string>
+    <string name="PuregramItemLockedTag">مقفولة</string>
+    <string name="PuregramItemLockedToast">اتقفلت. كلمة سر المحادثات بس اللي تفتحها.</string>
+    <string name="PuregramItemUnlockedToast">اتشال القفل</string>
+    <string name="PuregramChatsHoldInfo">دوس على محادثة توافق عليها من غير كلمة سر. اضغط عليها مطوّل تقفلها لوحدها بكلمة سر المحادثات، وهي سرّ منفصل عن كلمة سر الشاشة دي.</string>
 </resources>

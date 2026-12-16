@@ -143,7 +143,7 @@ public final class PuregramRules {
 
     /** The folder downloads and saved media go into. Upstream hard-codes
      *  "Telegram" in half a dozen places; one constant keeps them in step. */
-    public static final String MEDIA_FOLDER = "Puregram";
+    public static final String MEDIA_FOLDER = "MyGram";
 
     public static final String KIND_USER = "user";
     public static final String KIND_BOT = "bot";

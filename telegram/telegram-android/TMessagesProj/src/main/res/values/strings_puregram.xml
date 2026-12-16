@@ -286,7 +286,7 @@
     <string name="PuregramItemLockedTag">Locked</string>
     <string name="PuregramItemLockedToast">Locked. Only the item password opens it now.</string>
     <string name="PuregramItemUnlockedToast">Lock removed</string>
-    <string name="PuregramChatsHoldInfo">Tap a chat to approve it without the password. Hold a chat to lock it on its own, with the item password, which is a separate secret from this screen's.</string>
+    <string name="PuregramChatsHoldInfo">Tap a chat to approve it without the password. Hold a chat to lock it on its own, with the item password, which is a separate secret from this screen\'s.</string>
 
     <!-- MyGram: send a copy of a message from a chat that restricts forwarding. -->
     <string name="MygramSendCopy">Send a copy</string>

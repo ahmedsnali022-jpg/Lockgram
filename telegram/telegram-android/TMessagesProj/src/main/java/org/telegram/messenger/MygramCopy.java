@@ -17,6 +17,7 @@ package org.telegram.messenger;
 
 import android.widget.Toast;
 
+import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 
 import java.io.File;
@@ -58,8 +59,8 @@ public final class MygramCopy implements NotificationCenter.NotificationCenterDe
 
     private static void copyOne(int account, MessageObject message, long toDialogId) {
         final TLRPC.MessageMedia media = MessageObject.getMedia(message.messageOwner);
-        final TLRPC.TL_document document = media != null ? media.document : null;
-        final TLRPC.TL_photo photo = media != null ? media.photo : null;
+        final TLRPC.Document document = media != null ? media.document : null;
+        final TLRPC.Photo photo = media != null ? media.photo : null;
 
         if (document == null && photo == null) {
             final String text = message.messageOwner.message;
@@ -79,7 +80,7 @@ public final class MygramCopy implements NotificationCenter.NotificationCenterDe
         }
 
         final Object location = document != null ? (Object) document : (Object) photo;
-        final File file = FileLoader.getInstance(account).getPathToAttach((TLRPC.TLObject) location, true);
+        final File file = FileLoader.getInstance(account).getPathToAttach((TLObject) location, true);
         if (file != null && file.exists() && file.length() > 0) {
             sendFile(account, message, toDialogId, document, photo, file);
             return;
@@ -100,13 +101,13 @@ public final class MygramCopy implements NotificationCenter.NotificationCenterDe
             final TLRPC.PhotoSize size = biggestSize(photo);
             if (size != null) {
                 FileLoader.getInstance(account).loadFile(
-                        ImageLocation.getForPhoto(size, photo), message, "jpg",
+                        ImageLocation.getForPhoto(size, (TLRPC.TL_photo) photo), message, "jpg",
                         FileLoader.PRIORITY_NORMAL, 1);
             }
         }
     }
 
-    private static TLRPC.PhotoSize biggestSize(TLRPC.TL_photo photo) {
+    private static TLRPC.PhotoSize biggestSize(TLRPC.Photo photo) {
         if (photo == null || photo.sizes == null) {
             return null;
         }
@@ -125,16 +126,16 @@ public final class MygramCopy implements NotificationCenter.NotificationCenterDe
     }
 
     private static void sendFile(int account, MessageObject message, long toDialogId,
-                                 TLRPC.TL_document document, TLRPC.TL_photo photo, File file) {
+                                 TLRPC.Document document, TLRPC.Photo photo, File file) {
         final String caption = message.messageOwner.message;
         final ArrayList<TLRPC.MessageEntity> entities = message.messageOwner.entities;
         final String path = file.getAbsolutePath();
         final SendMessagesHelper.SendMessageParams params;
         if (document != null) {
-            params = SendMessagesHelper.SendMessageParams.of(document, null, path, toDialogId,
+            params = SendMessagesHelper.SendMessageParams.of((TLRPC.TL_document) document, null, path, toDialogId,
                     null, null, caption, entities, null, null, true, 0, 0, 0, null, null, false);
         } else {
-            params = SendMessagesHelper.SendMessageParams.of(photo, path, toDialogId,
+            params = SendMessagesHelper.SendMessageParams.of((TLRPC.TL_photo) photo, path, toDialogId,
                     null, null, caption, entities, null, null, true, 0, 0, 0, null, false);
         }
         SendMessagesHelper.getInstance(account).sendMessage(params);
@@ -168,7 +169,7 @@ public final class MygramCopy implements NotificationCenter.NotificationCenterDe
                     continue;
                 }
                 final File file = FileLoader.getInstance(item.account)
-                        .getPathToAttach((TLRPC.TLObject) location, true);
+                        .getPathToAttach((TLObject) location, true);
                 if (file != null && file.exists() && file.length() > 0) {
                     pending.remove(a);
                     ready.add(item);
@@ -182,11 +183,11 @@ public final class MygramCopy implements NotificationCenter.NotificationCenterDe
         for (int a = 0; a < ready.size(); a++) {
             final Pending item = ready.get(a);
             final TLRPC.MessageMedia media = MessageObject.getMedia(item.message.messageOwner);
-            final TLRPC.TL_document document = media != null ? media.document : null;
-            final TLRPC.TL_photo photo = media != null ? media.photo : null;
+            final TLRPC.Document document = media != null ? media.document : null;
+            final TLRPC.Photo photo = media != null ? media.photo : null;
             final Object location = document != null ? (Object) document : (Object) photo;
             final File file = FileLoader.getInstance(item.account)
-                    .getPathToAttach((TLRPC.TLObject) location, true);
+                    .getPathToAttach((TLObject) location, true);
             sendFile(item.account, item.message, item.toDialogId, document, photo, file);
         }
     }

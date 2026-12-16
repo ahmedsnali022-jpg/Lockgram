@@ -106,7 +106,7 @@ jobs:
               echo "::error::$SEALED is sealed with the PUREGRAM_API_HASH secret, which is not set."
               exit 1
             fi
-            python3 -c "import cryptography" 2>/dev/null || pip3 install --quiet cryptography
+            python3 -c "import cryptography" 2>/dev/null || pip3 install --quiet --break-system-packages cryptography || pip3 install --quiet cryptography
             python3 "$SEALER" open "$KEYSTORE_PASS" "$SEALED" "$KS"
             echo "Signing key: opened $SEALED."
           else
@@ -122,7 +122,7 @@ jobs:
               -keypass android \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=MyGram private build, O=private, C=EG"
-            python3 -c "import cryptography" 2>/dev/null || pip3 install --quiet cryptography
+            python3 -c "import cryptography" 2>/dev/null || pip3 install --quiet --break-system-packages cryptography || pip3 install --quiet cryptography
             python3 "$SEALER" seal "$KEYSTORE_PASS" "$KS" "$SEALED"
             keytool -list -v -keystore "$KS" -storepass android | grep 'SHA256:' \
               | sed 's/.*SHA256: *//' > "$FP"

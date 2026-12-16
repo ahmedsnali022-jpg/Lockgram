@@ -1444,9 +1444,9 @@ public class LocaleController {
         }
     }
 
-    /** Brand name — always the Latin "Lockgram", in every device language. */
+    /** Brand name — always the Latin "MyGram", in every device language. */
     public static String getPuregramAppName() {
-        return "Lockgram";
+        return "MyGram";
     }
 
     /**
@@ -1467,7 +1467,7 @@ public class LocaleController {
             case "SecretChatName":
                 return getPuregramAppName();
             case "TelegramVersion":
-                return "Lockgram for Android %1$s";
+                return "MyGram for Android %1$s";
             case "TelegramFAQ":
             case "TelegramFaq":
                 return "FAQ";
@@ -1475,17 +1475,17 @@ public class LocaleController {
                 return "Features";
             case "StorageUsageTelegram":
             case "StorageUsageTelegramLess":
-                return "Lockgram uses %s of your device storage.";
+                return "MyGram uses %s of your device storage.";
             case "VoipInCallBranding":
             case "CallViaTelegram":
-                return "Lockgram Call";
+                return "MyGram Call";
             case "VoipInVideoCallBranding":
             case "VideoCallViaTelegram":
-                return "Lockgram Video Call";
+                return "MyGram Video Call";
             case "VoiceCallViaTelegram":
-                return "Lockgram Voice Call";
+                return "MyGram Voice Call";
             case "VoipInConferenceCallBranding":
-                return "Lockgram Group Call";
+                return "MyGram Group Call";
             default:
                 return null;
         }

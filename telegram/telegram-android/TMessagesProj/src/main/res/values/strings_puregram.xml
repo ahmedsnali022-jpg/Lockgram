@@ -21,7 +21,7 @@
     <string name="PuregramGateExplain">Channels, bots and groups stay closed until you allow them. Blocking is permanent.</string>
     <string name="PuregramBlockedTitle">Permanently blocked</string>
     <string name="PuregramBlockedExplain">You blocked this chat permanently. A block cannot be undone.</string>
-    <string name="PuregramUnavailableShort">This chat is not available in Lockgram</string>
+    <string name="PuregramUnavailableShort">This chat is not available in MyGram</string>
 
     <string name="PuregramBlockConfirmTitle">Block forever</string>
     <string name="PuregramBlockConfirmBody">“%1$s” will be blocked forever.\n\nThis cannot be undone later, on this device or any other.</string>
@@ -245,7 +245,7 @@
     <string name="PuregramHelpChangeReady">Ready to change</string>
     <string name="PuregramHelpChangeCancel">Cancel the change</string>
     <string name="PuregramHelpAsk">Ask for help</string>
-    <string name="PuregramHelpRequest">Lockgram: a request to open \"%1$s\". Reply OK %2$s to allow it, or NO %2$s to refuse.</string>
+    <string name="PuregramHelpRequest">MyGram: a request to open \"%1$s\". Reply OK %2$s to allow it, or NO %2$s to refuse.</string>
     <string name="PuregramHelpSent">Request sent to %1$s.</string>
     <string name="PuregramHelpNoNumber">Set the helper number first, in Parental control.</string>
     <string name="PuregramHelpUnreachable">That number has no Telegram account, so nothing was sent.</string>

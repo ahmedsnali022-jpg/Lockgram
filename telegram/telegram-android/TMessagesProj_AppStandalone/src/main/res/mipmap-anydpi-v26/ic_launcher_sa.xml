@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- MyGram launcher icon: a glossy blue background layer and the paper plane on
+     top. The plane stays inside the 66dp safe zone, so it survives every launcher
+     mask, including the circle. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/puregram_icon_bg" />
-    <foreground android:drawable="@mipmap/puregram_fg" />
+    <background android:drawable="@mipmap/mygram_bg" />
+    <foreground android:drawable="@mipmap/mygram_fg" />
 </adaptive-icon>

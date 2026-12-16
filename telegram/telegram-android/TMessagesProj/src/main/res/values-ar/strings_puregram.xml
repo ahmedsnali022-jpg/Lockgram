@@ -16,7 +16,7 @@
     <string name="PuregramGateExplain">القنوات والبوتات والمجموعات مغلقة حتى تسمح بها. والحجب دائم لا رجعة فيه.</string>
     <string name="PuregramBlockedTitle">محجوبة نهائياً</string>
     <string name="PuregramBlockedExplain">حجبتَ هذه المحادثة نهائياً. لا يمكن التراجع عن الحجب.</string>
-    <string name="PuregramUnavailableShort">هذه المحادثة غير متاحة في Lockgram</string>
+    <string name="PuregramUnavailableShort">هذه المحادثة غير متاحة في MyGram</string>
 
     <string name="PuregramBlockConfirmTitle">حجب دائم</string>
     <string name="PuregramBlockConfirmBody">سيُحجب «%1$s» نهائياً.\n\nلا يمكن التراجع عن هذا لاحقاً، لا من هذا الجهاز ولا من غيره.</string>
@@ -237,7 +237,7 @@
     <string name="PuregramHelpChangeReady">تقدر تغيّره دلوقتي</string>
     <string name="PuregramHelpChangeCancel">إلغاء التغيير</string>
     <string name="PuregramHelpAsk">اطلب مساعدة</string>
-    <string name="PuregramHelpRequest">Lockgram: طلب فتح "%1$s". للسماح ابعت OK %2$s، وللرفض ابعت NO %2$s.</string>
+    <string name="PuregramHelpRequest">MyGram: طلب فتح "%1$s". للسماح ابعت OK %2$s، وللرفض ابعت NO %2$s.</string>
     <string name="PuregramHelpSent">الطلب اتبعت لـ %1$s.</string>
     <string name="PuregramHelpNoNumber">ظبّط رقم المساعدة الأول من التحكم الأبوي.</string>
     <string name="PuregramHelpUnreachable">الرقم ده مش عليه حساب تليجرام، فالطلب مباتبعتش.</string>

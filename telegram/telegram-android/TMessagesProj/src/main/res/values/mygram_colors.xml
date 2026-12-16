@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- MyGram: the launch-screen colour, sampled from the app icon. -->
+    <color name="mygram_splash_bg">#116494</color>
+    <!-- The plate the in-app icon picker draws behind the foreground. -->
+    <color name="mygram_icon_bg">#116494</color>
+</resources>

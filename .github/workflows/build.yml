@@ -1,15 +1,15 @@
-# Lockgram (private build) — builds the APK on GitHub's servers, no PC needed.
+# MyGram (private build) — builds the APK on GitHub's servers, no PC needed.
 #
 # Put this file at: .github/workflows/build.yml
 #
-# It takes the Telegram api_id/api_hash from two repository secrets, makes a
-# signing key inside the job (the repository ships none), applies the branding
-# from branding/icon.png when that file is there, builds the sideload APK, and
-# attaches it to a Release so the download is an .apk and not a .zip.
+# It takes the Telegram api_id/api_hash from two repository secrets, restores the
+# signing key that is committed with the repository, checks the committed artwork,
+# builds the sideload APK, and attaches it to a Release so the download is an .apk
+# and not a .zip.
 #
-# Run it from the Actions tab: "Build private Lockgram APK" -> Run workflow.
+# Run it from the Actions tab: "Build private MyGram APK" -> Run workflow.
 
-name: Build private Lockgram APK
+name: Build private MyGram APK
 
 on:
   workflow_dispatch:
@@ -53,11 +53,6 @@ jobs:
           "$SDKMGR" "platforms;android-36" "build-tools;36.0.0" \
             "ndk;27.1.12297006" "cmake;3.22.1"
 
-      - name: Install ImageMagick
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq imagemagick
-
       # TMessagesProj/build.gradle reads PUREGRAM_API_ID and PUREGRAM_API_HASH
       # from telegram/telegram-android/local.properties, and from nowhere else.
       - name: Write the API credentials into local.properties
@@ -78,25 +73,41 @@ jobs:
             "$SDK" "$API_ID" "$API_HASH" > local.properties
           echo "api_id: ${#API_ID} digits, api_hash: ${#API_HASH} characters"
 
-      # TMessagesProj_AppStandalone/build.gradle signs with
-      # ../TMessagesProj/config/release.keystore, alias androidkey, and the
-      # passwords already in gradle.properties ("android"). No key is committed,
-      # so the job makes one here. A new key every run means a rebuild cannot be
-      # installed over an older install — uninstall first.
-      - name: Generate a signing key
+      # The signing key decides whether a new build installs over the old one. A key
+      # that changes between runs means the phone has to uninstall first, which wipes
+      # the lock password and the Passbox. So: use the MYGRAM_KEYSTORE_B64 secret when
+      # it is set, else a keystore committed at this path, and only fall back to a
+      # throwaway key (with a warning) when neither exists.
+      - name: Set up the signing key
         working-directory: telegram/telegram-android
+        env:
+          KEYSTORE_B64: ${{ secrets.MYGRAM_KEYSTORE_B64 }}
         run: |
-          keytool -genkeypair \
-            -keystore TMessagesProj/config/release.keystore \
-            -storetype PKCS12 \
-            -alias androidkey \
-            -storepass android \
-            -keypass android \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Lockgram private build, O=private, C=EG"
+          set -e
+          KS=TMessagesProj/config/release.keystore
+          if [ -n "${KEYSTORE_B64:-}" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS"
+            echo "Signing key: from the MYGRAM_KEYSTORE_B64 secret."
+          elif [ -f "$KS" ]; then
+            echo "Signing key: the keystore committed in the repository."
+          else
+            keytool -genkeypair \
+              -keystore "$KS" \
+              -storetype PKCS12 \
+              -alias androidkey \
+              -storepass android \
+              -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=MyGram private build, O=private, C=EG"
+            echo "::warning::No stored signing key: this build gets a new one, so it will NOT install over the previous build. Set MYGRAM_KEYSTORE_B64 to fix that for good."
+          fi
+          keytool -list -keystore "$KS" -storepass android | grep -q androidkey
+          keytool -list -v -keystore "$KS" -storepass android | grep -E 'SHA256:' || true
 
-      # The launcher name is always set. The artwork needs branding/icon.png.
-      - name: Apply the branding
+      # The artwork (icon layers, notification icon, splash drawable) is committed in the
+      # repository and checked here, so a build can never ship a missing or half-made
+      # icon. Only the launcher label is written at build time, in every language.
+      - name: Apply the MyGram name and check the artwork
         shell: bash
         run: |
           set -euo pipefail
@@ -108,155 +119,27 @@ jobs:
           for f in "$LIB"/values*/strings.xml "$SA"/values*/strings.xml; do
             [ -f "$f" ] || continue
             if grep -Eq 'name="AppName(Beta)?"' "$f"; then
-              sed -i -E 's|(<string name="AppName">)[^<]*(</string>)|\1Lockgram\2|g; s|(<string name="AppNameBeta">)[^<]*(</string>)|\1Lockgram Beta\2|g' "$f"
-              printf 'Set launcher label in %s\n' "$f"
+              sed -i -E 's|(<string name="AppName">)[^<]*(</string>)|\1MyGram\2|g; s|(<string name="AppNameBeta">)[^<]*(</string>)|\1MyGram Beta\2|g' "$f"
               named=$((named+1))
             fi
           done
-          if [ "$named" -eq 0 ] || ! grep -q '<string name="AppName">Lockgram</string>' "$LIB/values/strings.xml"; then
-            echo '::error::Could not set the Lockgram launcher label.'
+          if [ "$named" -eq 0 ] || ! grep -q '<string name="AppName">MyGram</string>' "$LIB/values/strings.xml"; then
+            echo '::error::Could not set the MyGram launcher label.'
             exit 1
           fi
-          echo "Launcher name: Lockgram ($named resource files)."
+          echo "Launcher name: MyGram ($named resource files)."
 
-          ICON=branding/icon.png
-          if [ ! -f "$ICON" ]; then
-            echo "No $ICON. Keeping the existing launcher artwork."
-            exit 0
-          fi
-
-          if command -v magick >/dev/null 2>&1; then IM=magick; else IM=convert; fi
-          if ! "$IM" "$ICON" -format '%wx%h' info: >/dev/null 2>&1; then
-            echo "::error::$ICON is not an image the tools can read. Upload a PNG or a JPEG."
-            exit 1
-          fi
-          SIZE=$("$IM" "$ICON" -format '%wx%h' info:)
-          echo "Branding from $ICON ($SIZE)"
-          W=${SIZE%x*}; H=${SIZE#*x}
-          if [ "$W" -lt 512 ] || [ "$H" -lt 512 ]; then
-            echo "::warning::$ICON is ${SIZE}. Under 512 px the launcher icon will look soft on a modern phone."
-          fi
-
-          WORK="$(mktemp -d)"
-          trap 'rm -rf -- "$WORK"' EXIT
-          # Square, opaque, 1024 px, 8 bit. -alpha remove first, so a JPEG that was renamed
-          # to .png and a PNG with a transparent background both come out the same shape.
-          "$IM" "$ICON" -auto-orient -background white -alpha remove -alpha off -depth 8 \
-                -filter Lanczos -resize 1024x1024^ -gravity center -extent 1024x1024 \
-                "PNG24:$WORK/base.png"
-
-          # Sample a blue area inside the Lockgram tile (not the original white page).
-          BG=$("$IM" "$WORK/base.png" -crop 17x17+110+310 +repage -scale 1x1 \
-                -format "%[hex:p{0,0}]" info: | cut -c1-6 | tr 'a-f' 'A-F')
-          if [[ ! "$BG" =~ ^[0-9A-F]{6}$ ]]; then BG=007BFA; fi
-          echo "Icon background: #$BG"
-
-          # Extend the tile edges under launcher masks. This avoids a hard seam or
-          # white corners outside the artwork and leaves room for the plane and lock.
-          extend_tile() {
-            local canvas="$1" art="$2" dest="$3" margin
-            margin=$(((canvas-art)/2))
-            "$IM" "$WORK/base.png" -filter Lanczos -resize "${art}x${art}" \
-                  -virtual-pixel edge -set option:distort:viewport "${canvas}x${canvas}-${margin}-${margin}" \
-                  -filter point -distort SRT 0 +repage -strip "PNG24:$dest"
-          }
-
-          declare -A DPI=([mdpi]=1 [hdpi]=1.5 [xhdpi]=2 [xxhdpi]=3 [xxxhdpi]=4)
-          written=0
-
-          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
-            f=${DPI[$d]}
-            legacy=$(awk "BEGIN{printf \"%d\", 48*$f}")
-            adapt=$(awk "BEGIN{printf \"%d\", 108*$f}")
-            inner=$(awk "BEGIN{printf \"%d\", 66*$f}")
-
-            mkdir -p "$SA/mipmap-$d"
-            "$IM" "$WORK/base.png" -filter Lanczos -resize "${legacy}x${legacy}" -strip \
-                  "PNG24:$SA/mipmap-$d/ic_launcher_sa.png"
-            written=$((written+1))
-
-            extend_tile "$adapt" "$inner" "$SA/mipmap-$d/lockgram_fg.png"
-            written=$((written+1))
-
-            # The library's own launcher set: the share sheet and the long-press icon
-            # aliases read these, and they still carry the old mark.
-            if [ -d "$LIB/mipmap-$d" ]; then
-              for name in ic_launcher ic_launcher_round icon_2_launcher icon_2_launcher_round \
-                          icon_3_launcher icon_3_launcher_round icon_4_launcher icon_4_launcher_round \
-                          icon_5_launcher icon_5_launcher_round icon_6_launcher icon_6_launcher_round; do
-                if [ -f "$LIB/mipmap-$d/$name.png" ]; then
-                  "$IM" "$WORK/base.png" -filter Lanczos -resize "${legacy}x${legacy}" -strip \
-                        "PNG24:$LIB/mipmap-$d/$name.png"
-                  written=$((written+1))
-                fi
-              done
-
-              # The in-app icon picker draws its default option from this foreground.
-              if [ -f "$LIB/mipmap-$d/icon_foreground_sa.png" ]; then
-                extend_tile "$adapt" "$inner" "$LIB/mipmap-$d/icon_foreground_sa.png"
-                written=$((written+1))
-              fi
-            fi
+          for f in \
+            "$SA/mipmap-anydpi-v26/ic_launcher_sa.xml" \
+            "$SA/mipmap-xxxhdpi/mygram_bg.png" \
+            "$SA/mipmap-xxxhdpi/mygram_fg.png" \
+            "$SA/mipmap-xxxhdpi/ic_launcher_sa.png" \
+            "$LIB/drawable-xxxhdpi/notification.png" \
+            "$LIB/drawable/mygram_splash_blank.xml" \
+            "$LIB/values/mygram_colors.xml" ; do
+            [ -f "$f" ] || { echo "::error::missing artwork: $f"; exit 1; }
           done
-
-          # Android 8 and later prefer mipmap-anydpi-v26 over the density PNGs, so the old
-          # adaptive icon is replaced (standalone) or removed (library).
-          mkdir -p "$SA/mipmap-anydpi-v26"
-          cat > "$SA/mipmap-anydpi-v26/ic_launcher_sa.xml" <<XML
-          <?xml version="1.0" encoding="utf-8"?>
-          <!-- Written by .github/workflows/build.yml from branding/icon.png. -->
-          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-              <background android:drawable="@color/lockgram_icon_bg" />
-              <foreground android:drawable="@mipmap/lockgram_fg" />
-          </adaptive-icon>
-          XML
-          written=$((written+1))
-
-          cat > "$SA/values/lockgram_colors.xml" <<XML
-          <?xml version="1.0" encoding="utf-8"?>
-          <!-- Written by .github/workflows/build.yml from branding/icon.png. -->
-          <resources>
-              <color name="lockgram_icon_bg">#$BG</color>
-          </resources>
-          XML
-          written=$((written+1))
-
-          # The plate the icon picker draws behind that foreground.
-          if [ -f "$LIB/drawable/icon_background_sa.xml" ]; then
-            cat > "$LIB/drawable/icon_background_sa.xml" <<XML
-          <?xml version="1.0" encoding="utf-8"?>
-          <!-- Written by .github/workflows/build.yml from branding/icon.png. -->
-          <shape xmlns:android="http://schemas.android.com/apk/res/android">
-              <solid android:color="#$BG" />
-          </shape>
-          XML
-            written=$((written+1))
-          fi
-
-          removed=0
-          for x in "$LIB"/mipmap-anydpi-v26/*.xml; do
-            [ -e "$x" ] || continue
-            rm -f "$x"; removed=$((removed+1))
-          done
-
-          # The Android 12 launch screen: a vector that draws the old mark. Swap it for the
-          # uploaded image, in the app module only (its resources win the merge).
-          mkdir -p "$SA/drawable-nodpi"
-          "$IM" "$WORK/base.png" -filter Lanczos -resize 1024x1024 -strip "PNG24:$SA/drawable-nodpi/lockgram_splash.png"
-          written=$((written+1))
-          cat > "$SA/drawable/tg_splash_320.xml" <<XML
-          <?xml version="1.0" encoding="utf-8"?>
-          <!-- Written by .github/workflows/build.yml from branding/icon.png. -->
-          <bitmap xmlns:android="http://schemas.android.com/apk/res/android"
-              android:src="@drawable/lockgram_splash"
-              android:gravity="center" />
-          XML
-          written=$((written+1))
-
-          echo "Branding: wrote $written icon files; removed $removed old adaptive-icon XML files."
-          "$IM" identify "$SA"/mipmap-*/ic_launcher_sa.png | sed 's/^/  /'
-          git status --short > "$WORK/changed.txt" 2>/dev/null || true
-          head -40 "$WORK/changed.txt" || true
+          echo "Icon layers, notification icon and splash drawable: present."
 
       # -PpuregramPlay drops the self-update path (REQUEST_INSTALL_PACKAGES and
       # the update receiver), which is what a sideloaded private build wants:
@@ -283,7 +166,7 @@ jobs:
       - name: Keep the APK as a workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: lockgram-private-apk
+          name: mygram-apk
           path: telegram/telegram-android/TMessagesProj_AppStandalone/build/outputs/apk/afat/standalone/app.apk
           if-no-files-found: error
           retention-days: 30
@@ -299,8 +182,8 @@ jobs:
         run: |
           APK=telegram/telegram-android/TMessagesProj_AppStandalone/build/outputs/apk/afat/standalone/app.apk
           TAG="private-$(date -u +%Y%m%d-%H%M)"
-          cp "$APK" /tmp/Lockgram-private.apk
-          gh release create "$TAG" /tmp/Lockgram-private.apk \
-            --title "Lockgram private $TAG" \
-            --notes "Private build: Allow is sealed behind a passphrase nobody knows." \
+          cp "$APK" /tmp/MyGram-private.apk
+          gh release create "$TAG" /tmp/MyGram-private.apk \
+            --title "MyGram $TAG" \
+            --notes "MyGram private build. Five accounts, saved media in restricted channels, a plain launch screen and the new icon. Installs over the previous MyGram build and keeps the lock, the password, the Passbox and the data." \
             --repo "$GITHUB_REPOSITORY"

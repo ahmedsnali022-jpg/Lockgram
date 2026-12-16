@@ -24,8 +24,9 @@ import java.util.Arrays;
 public class UserConfig extends BaseController {
 
     public static int selectedAccount;
-    public final static int MAX_ACCOUNT_DEFAULT_COUNT = 3;
-    public final static int MAX_ACCOUNT_COUNT = 4;
+    // MyGram: five accounts for everyone, no Premium upsell.
+    public final static int MAX_ACCOUNT_DEFAULT_COUNT = 5;
+    public final static int MAX_ACCOUNT_COUNT = 5;
 
     private final Object sync = new Object();
     private volatile boolean configLoaded;
@@ -122,7 +123,8 @@ public class UserConfig extends BaseController {
     }
 
     public static int getMaxAccountCount() {
-        return hasPremiumOnAccounts() ? 5 : 3;
+        // MyGram: five accounts for everyone, whether or not Premium is on.
+        return MAX_ACCOUNT_DEFAULT_COUNT;
     }
 
     public int getNewMessageId() {

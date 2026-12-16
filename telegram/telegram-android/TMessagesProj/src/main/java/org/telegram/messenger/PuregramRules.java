@@ -274,11 +274,16 @@ public final class PuregramRules {
     }
 
     private void start() {
-        SharedPreferences prefs = prefs();
-        token = prefs.getString(KEY_TOKEN, null);
-        loadCache(prefs.getString(KEY_CACHE, null));
-        loadPending(prefs.getString(KEY_PENDING, null));
-        Utilities.globalQueue.postRunnable(refreshTask);
+        // MyGram: the cached lists and the pending queue are JSON, so parsing them
+        // belongs off the main thread. The instance exists straight away, the data
+        // lands a few milliseconds later, and the sync loop keeps the same order.
+        Utilities.globalQueue.postRunnable(() -> {
+            SharedPreferences prefs = prefs();
+            token = prefs.getString(KEY_TOKEN, null);
+            loadCache(prefs.getString(KEY_CACHE, null));
+            loadPending(prefs.getString(KEY_PENDING, null));
+            Utilities.globalQueue.postRunnable(refreshTask);
+        });
     }
 
     private SharedPreferences prefs() {

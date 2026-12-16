@@ -279,4 +279,8 @@
     <string name="PuregramItemLockedToast">اتقفلت. كلمة سر المحادثات بس اللي تفتحها.</string>
     <string name="PuregramItemUnlockedToast">اتشال القفل</string>
     <string name="PuregramChatsHoldInfo">دوس على محادثة توافق عليها من غير كلمة سر. اضغط عليها مطوّل تقفلها لوحدها بكلمة سر المحادثات، وهي سرّ منفصل عن كلمة سر الشاشة دي.</string>
+
+    <!-- MyGram: ابعت نسخة من رسالة في قناة بتمنع التمرير. -->
+    <string name="MygramSendCopy">ابعت نسخة</string>
+    <string name="MygramCopyTooBig">الملف ده أكبر من إنه يتبعت نسخة.</string>
 </resources>

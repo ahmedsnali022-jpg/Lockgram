@@ -292,8 +292,18 @@ public class FileLoadOperation {
             maxDownloadRequestsBig = 8;
         } else {
             downloadChunkSizeBig = 1024 * 128;
-            maxDownloadRequests = 4;
-            maxDownloadRequestsBig = 4;
+            // MyGram: eight parallel connections per download instead of four, which is
+            // the number Telegram itself uses when its experimental download path is on.
+            // Large files get the same, so a video is not limited to one stream either.
+            maxDownloadRequests = 8;
+            maxDownloadRequestsBig = 8;
+        }
+        // MyGram: the number stays adjustable. A saved value wins over the defaults above,
+        // so a slower connection can be dialled back without another build.
+        final int mygramParts = MessagesController.getGlobalMainSettings().getInt("mygram_download_parts", 0);
+        if (mygramParts > 0) {
+            maxDownloadRequests = mygramParts;
+            maxDownloadRequestsBig = mygramParts;
         }
         maxCdnParts = (int) (FileLoader.DEFAULT_MAX_FILE_SIZE / downloadChunkSizeBig);
     }

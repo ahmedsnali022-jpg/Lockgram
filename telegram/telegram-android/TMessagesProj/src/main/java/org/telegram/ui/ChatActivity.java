@@ -133,6 +133,7 @@ import com.google.zxing.common.detector.MathUtils;
 
 import org.telegram.PhoneFormat.PhoneFormat;
 import org.telegram.messenger.AccountInstance;
+import org.telegram.messenger.MygramCopy;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BotForumHelper;
@@ -772,6 +773,9 @@ public class ChatActivity extends BaseFragment implements
     public MessageSuggestionParams messageSuggestionParams;
     private CharSequence formwardingNameText;
     private MessageObject forwardingMessage;
+    // MyGram: the picker was opened to send a copy, not to forward. Set from the message
+    // menu of a chat that restricts forwarding, where a real forward is refused server-side.
+    private boolean forwardingAsCopy;
     private MessageObject.GroupedMessages forwardingMessageGroup;
     private MessageObject.GroupedMessages replyingQuoteGroup;
     public MessageObject replyingTopMessage;
@@ -1167,6 +1171,7 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_ABOUT_REVENUE_SHARING_ADS = 33;
     public final static int OPTION_REPORT_AD = 34;
     public final static int OPTION_REMOVE_ADS = 35;
+    public final static int OPTION_SEND_COPY = 36;
     public final static int OPTION_SEND_NOW = 100;
     public final static int OPTION_EDIT_SCHEDULE_TIME = 102;
     public final static int OPTION_SPEED_PROMO = 103;
@@ -32655,6 +32660,28 @@ public class ChatActivity extends BaseFragment implements
                 createDeleteMessagesAlert(selectedObject, selectedObjectGroup, true);
                 break;
             }
+            case OPTION_SEND_COPY: {
+                if (getMessagesController().isFrozen()) {
+                    AccountFrozenAlert.show(currentAccount);
+                    selectedObject = null;
+                    selectedObjectToEditCaption = null;
+                    selectedObjectGroup = null;
+                    return;
+                }
+                forwardingMessage = selectedObject;
+                forwardingMessageGroup = selectedObjectGroup;
+                forwardingAsCopy = true;
+                Bundle copyArgs = new Bundle();
+                copyArgs.putBoolean("onlySelect", true);
+                copyArgs.putInt("dialogsType", DialogsActivity.DIALOGS_TYPE_FORWARD);
+                copyArgs.putInt("messagesCount", 1);
+                copyArgs.putInt("hasPoll", 0);
+                copyArgs.putBoolean("canSelectTopics", true);
+                DialogsActivity copyFragment = new DialogsActivity(copyArgs);
+                copyFragment.setDelegate(this);
+                presentFragment(copyFragment);
+                break;
+            }
             case OPTION_FORWARD: {
                 if (getMessagesController().isFrozen()) {
                     AccountFrozenAlert.show(currentAccount);
@@ -33720,7 +33747,14 @@ public class ChatActivity extends BaseFragment implements
                         params.suggestionParams = messageSuggestionParams;
                         getSendMessagesHelper().sendMessage(params);
                     }
-                    getSendMessagesHelper().sendMessage(fmessages, did, false, false, notify, scheduleDate, scheduleRepeatPeriod, null, -1, price == null ? 0 : price, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
+                    if (forwardingAsCopy) {
+                        // MyGram: download and re-send as new messages, so the content gets
+                        // out of a chat that refuses forwards, with no author attached.
+                        MygramCopy.send(currentAccount, fmessages, did);
+                    } else {
+                        getSendMessagesHelper().sendMessage(fmessages, did, false, false, notify, scheduleDate, scheduleRepeatPeriod, null, -1, price == null ? 0 : price, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
+                    }
+                    forwardingAsCopy = false;
                 }
                 fragment.finishFragment();
                 createUndoView();
@@ -45117,11 +45151,13 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
                 if (!selectedObject.isSponsored() && chatMode != MODE_QUICK_REPLIES && chatMode != MODE_SCHEDULED && (!selectedObject.needDrawBluredPreview() || selectedObject.hasExtendedMediaPreview()) &&
-                    !selectedObject.isLiveLocation() && selectedObject.type != MessageObject.TYPE_PHONE_CALL && !noforwards && selectedObject.type != MessageObject.TYPE_SHARING_OFFER &&
+                    !selectedObject.isLiveLocation() && selectedObject.type != MessageObject.TYPE_PHONE_CALL && selectedObject.type != MessageObject.TYPE_SHARING_OFFER &&
                     selectedObject.type != MessageObject.TYPE_GIFT_PREMIUM && selectedObject.type != MessageObject.TYPE_GIFT_OFFER && selectedObject.type != MessageObject.TYPE_GIFT_OFFER_REJECTED && selectedObject.type != MessageObject.TYPE_GIFT_PREMIUM_CHANNEL && selectedObject.type != MessageObject.TYPE_SUGGEST_PHOTO && !selectedObject.isWallpaperAction()
                     && !message.isExpiredStory() && message.type != MessageObject.TYPE_STORY_MENTION && message.type != MessageObject.TYPE_GIFT_STARS) {
-                    items.add(LocaleController.getString(R.string.Forward));
-                    options.add(OPTION_FORWARD);
+                    // MyGram: in a chat that restricts forwarding a real forward is refused
+                    // by the server, so the same row sends a copy with no author instead.
+                    items.add(LocaleController.getString(noforwards ? R.string.MygramSendCopy : R.string.Forward));
+                    options.add(noforwards ? OPTION_SEND_COPY : OPTION_FORWARD);
                     icons.add(R.drawable.msg_forward);
                 }
                 if (allowUnpin) {

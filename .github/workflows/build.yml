@@ -208,7 +208,7 @@ jobs:
           name: mygram-apk
           path: telegram/telegram-android/TMessagesProj_AppStandalone/build/outputs/apk/afat/standalone/app.apk
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 1
 
       # An artifact always downloads as a .zip, which is awkward on a phone.
       # A release asset downloads as the .apk itself, so the phone can install

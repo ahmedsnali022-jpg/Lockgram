@@ -90,18 +90,16 @@ public class TranslateController extends BaseController {
     }
 
     public boolean isFeatureAvailable() {
-        return isChatTranslateEnabled() && UserConfig.getInstance(currentAccount).isPremium();
+        // MyGram: translation is not sold in this app. Telegram's own translate service does
+        // the work for every account, so the banner and the whole-chat translation are open
+        // to everyone instead of being a premium extra.
+        return isChatTranslateEnabled();
     }
 
     public boolean isFeatureAvailable(long dialogId) {
-        if (!isChatTranslateEnabled()) {
-            return false;
-        }
-        final TLRPC.Chat chat = getMessagesController().getChat(-dialogId);
-        return (
-            UserConfig.getInstance(currentAccount).isPremium() ||
-            chat != null && chat.autotranslation
-        );
+        // MyGram: same for one chat - no premium subscription and no server-side
+        // autotranslation flag needed.
+        return isChatTranslateEnabled();
     }
 
     private Boolean chatTranslateEnabled;
@@ -879,7 +877,8 @@ public class TranslateController extends BaseController {
             isTranslatable(messageObject) &&
             messageObject.messageOwner.originalLanguage != null &&
             !UNKNOWN_LANGUAGE.equals(messageObject.messageOwner.originalLanguage) &&
-            !isLanguageRestricted(messageObject.messageOwner.originalLanguage)
+            !isLanguageRestricted(messageObject.messageOwner.originalLanguage) &&
+            !isMygramNoPromptLanguage(messageObject.messageOwner.originalLanguage)
         );
 
         if (isUnknown) {
@@ -1580,6 +1579,15 @@ public class TranslateController extends BaseController {
 
     private void clearAllKeptReplyMessages(long dialogId) {
         keptReplyMessageObjects.remove(dialogId);
+    }
+
+    /**
+     * MyGram: a page written in Arabic never offers to translate itself. The app is used in
+     * Arabic, so a banner over Arabic posts is noise. A single message can still be translated
+     * by hand from its long-press menu; this only stops the automatic offer.
+     */
+    private static boolean isMygramNoPromptLanguage(String lng) {
+        return "ar".equals(lng);
     }
 
     private boolean isLanguageRestricted(String lng) {
